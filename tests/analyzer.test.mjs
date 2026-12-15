@@ -157,6 +157,19 @@ test("generates tailored options.ini, PowerShell/Linux fix scripts, and clean re
   assert.match(linuxRes.fixFiles.scriptContent, /LARP_TITLE_TEXTURES_IN_HEAPS=1/);
 });
 
+test("computes healthScore and classified redacted cleanLines for Log Explorer", () => {
+  const crashRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaHeap.text }]);
+  assert.equal(crashRes.healthScore.tone, "critical");
+  assert.ok(crashRes.healthScore.score < 50);
+  assert.ok(crashRes.cleanLines.some((l) => l.level === "error"));
+  assert.ok(crashRes.cleanLines.some((l) => l.level === "fps"));
+  assert.ok(crashRes.cleanLines.every((l) => !/AlexGamer/.test(l.text)));
+
+  const cleanRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaFixed.text }]);
+  assert.equal(cleanRes.healthScore.tone, "ok");
+  assert.equal(cleanRes.healthScore.score, 100);
+});
+
 test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {
   const bundlePath = path.resolve(import.meta.dirname, "..", "app.js");
   const code = fs.readFileSync(bundlePath, "utf8");

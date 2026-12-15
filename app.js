@@ -698,6 +698,20 @@ function analyzeLogs(files) {
 
   const cleanLog = buildCleanLog(normalizedFiles);
   const fixFiles = generateFixFiles(meta, findings);
+  const healthScore = computeHealthScore(findings, fpsStats);
+  const cleanLines = cleanLog
+    .split(/\r?\n/)
+    .map((text, idx) => {
+      let level = "info";
+      if (/\bERROR\b|0x887A0005|0x887A0006|0xC0000005|0xC0000409|Xid\s*13|MMU\s+fault/i.test(text)) {
+        level = "error";
+      } else if (/\bWARN\b/i.test(text)) {
+        level = "warn";
+      } else if (/\d+(?:\.\d+)?\s*fps\b/i.test(text)) {
+        level = "fps";
+      }
+      return { num: idx + 1, level, text };
+    });
 
   return {
     fileCount: normalizedFiles.length,
@@ -706,11 +720,40 @@ function analyzeLogs(files) {
     meta,
     fpsStats,
     drawStats,
+    healthScore,
     findings,
     cleanLog,
+    cleanLines,
     fixFiles,
     reportMarkdown: buildIssueReport(meta, fpsStats, findings, normalizedFiles),
   };
+}
+function computeHealthScore(findings, fpsStats) {
+  let score = 100;
+  const criticalCount = findings.filter((f) => f.severity === "critical").length;
+  const warningCount = findings.filter((f) => f.severity === "warning").length;
+
+  score -= criticalCount * 45;
+  score -= warningCount * 15;
+
+  if (fpsStats) {
+    if (fpsStats.onePercentLow < 20) score -= 12;
+    else if (fpsStats.onePercentLow < 30) score -= 5;
+    if (fpsStats.stutterCount >= 5) score -= 10;
+    else if (fpsStats.stutterCount > 0) score -= 4;
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  let label = "Healthy Run";
+  let tone = "ok";
+  if (criticalCount > 0 || score < 50) {
+    label = criticalCount > 0 ? "Critical Crash Detected" : "Needs Attention";
+    tone = "critical";
+  } else if (warningCount > 0 || score < 80) {
+    label = "Playable with Warnings";
+    tone = "warning";
+  }
+  return { score, label, tone, criticalCount, warningCount };
 }
 function buildCleanLog(files) {
   if (!Array.isArray(files) || files.length === 0) return "";
@@ -1066,13 +1109,13 @@ function downsampleTimeline(timeline, maxPoints) {
   return out;
 }
 function drawPerformanceChart(canvas, result, options = {}) {
-  if (!canvas || !canvas.getContext) return;
+  if (!canvas || !canvas.getContext) return null;
   const timeline = result?.meta?.timeline || [];
   const fpsStats = result?.fpsStats;
 
   const dpr = options.dpr || (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
   const cssWidth = options.width || canvas.clientWidth || 880;
-  const cssHeight = options.height || 240;
+  const cssHeight = options.height || 260;
 
   canvas.width = Math.round(cssWidth * dpr);
   canvas.height = Math.round(cssHeight * dpr);
@@ -1085,11 +1128,11 @@ function drawPerformanceChart(canvas, result, options = {}) {
   ctx.scale(dpr, dpr);
 
   // Background
-  ctx.fillStyle = options.bg || "#0b0f17";
+  ctx.fillStyle = options.bg || "#0d1117";
   ctx.fillRect(0, 0, cssWidth, cssHeight);
 
   if (!fpsStats || timeline.length < 2) {
-    ctx.fillStyle = "#93a4c3";
+    ctx.fillStyle = "#8b98b0";
     ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.fillText(
@@ -1099,10 +1142,10 @@ function drawPerformanceChart(canvas, result, options = {}) {
       cssWidth / 2,
       cssHeight / 2
     );
-    return;
+    return null;
   }
 
-  const pad = { top: 22, right: 20, bottom: 32, left: 48 };
+  const pad = { top: 22, right: 20, bottom: 34, left: 48 };
   const plotW = cssWidth - pad.left - pad.right;
   const plotH = cssHeight - pad.top - pad.bottom;
 
@@ -1114,9 +1157,9 @@ function drawPerformanceChart(canvas, result, options = {}) {
   const yOf = (fps) => pad.top + plotH - ((fps - minY) / (maxY - minY)) * plotH;
 
   // Horizontal grid lines
-  ctx.strokeStyle = "rgba(147, 164, 195, 0.14)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
   ctx.lineWidth = 1;
-  ctx.fillStyle = "#93a4c3";
+  ctx.fillStyle = "#8b98b0";
   ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
   ctx.textAlign = "right";
   const steps = 4;
@@ -1132,8 +1175,8 @@ function drawPerformanceChart(canvas, result, options = {}) {
 
   // Area fill under FPS curve
   const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
-  grad.addColorStop(0, "rgba(79, 140, 255, 0.34)");
-  grad.addColorStop(1, "rgba(79, 140, 255, 0.02)");
+  grad.addColorStop(0, "rgba(96, 165, 250, 0.30)");
+  grad.addColorStop(1, "rgba(96, 165, 250, 0.01)");
 
   ctx.beginPath();
   ctx.moveTo(xOf(0), pad.top + plotH);
@@ -1153,7 +1196,7 @@ function drawPerformanceChart(canvas, result, options = {}) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = "#4f8cff";
+  ctx.strokeStyle = "#60a5fa";
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -1161,7 +1204,7 @@ function drawPerformanceChart(canvas, result, options = {}) {
   const medY = yOf(fpsStats.median);
   ctx.save();
   ctx.setLineDash([5, 5]);
-  ctx.strokeStyle = "rgba(61, 220, 151, 0.75)";
+  ctx.strokeStyle = "rgba(74, 222, 128, 0.72)";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(pad.left, medY);
@@ -1170,7 +1213,7 @@ function drawPerformanceChart(canvas, result, options = {}) {
 
   // 1% low dashed line
   const lowY = yOf(fpsStats.onePercentLow);
-  ctx.strokeStyle = "rgba(255, 184, 77, 0.85)";
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.82)";
   ctx.beginPath();
   ctx.moveTo(pad.left, lowY);
   ctx.lineTo(cssWidth - pad.right, lowY);
@@ -1179,13 +1222,35 @@ function drawPerformanceChart(canvas, result, options = {}) {
 
   // Highlight stutter spikes
   const stutterThreshold = Math.min(20, fpsStats.median * 0.55);
-  ctx.fillStyle = "#ff5c6c";
+  ctx.fillStyle = "#f87171";
   for (let i = 0; i < points.length; i++) {
     if (points[i].fps < stutterThreshold || points[i].ms >= 50) {
       ctx.beginPath();
-      ctx.arc(xOf(i), yOf(points[i].fps), 3.4, 0, Math.PI * 2);
+      ctx.arc(xOf(i), yOf(points[i].fps), 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // Hover crosshair & active dot
+  if (typeof options.hoverIndex === "number" && options.hoverIndex >= 0 && options.hoverIndex < points.length) {
+    const hx = xOf(options.hoverIndex);
+    const hy = yOf(points[options.hoverIndex].fps);
+    ctx.save();
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(hx, pad.top);
+    ctx.lineTo(hx, pad.top + plotH);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#60a5fa";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Legend
@@ -1197,16 +1262,18 @@ function drawPerformanceChart(canvas, result, options = {}) {
     ctx.fillStyle = color;
     ctx.fillRect(lx, legendY - 8, 10, 3);
     lx += 14;
-    ctx.fillStyle = "#cdd9ee";
+    ctx.fillStyle = "#cbd5e1";
     ctx.fillText(label, lx, legendY - 3);
     lx += ctx.measureText(label).width + 16;
   };
-  drawLegend("#4f8cff", `FPS (${fpsStats.count} samples)`);
-  drawLegend("#3ddc97", `Median ${fpsStats.median.toFixed(1)}`);
-  drawLegend("#ffb84d", `1% Low ${fpsStats.onePercentLow.toFixed(1)}`);
+  drawLegend("#60a5fa", `FPS (${fpsStats.count} samples)`);
+  drawLegend("#4ade80", `Median ${fpsStats.median.toFixed(1)}`);
+  drawLegend("#fbbf24", `1% Low ${fpsStats.onePercentLow.toFixed(1)}`);
   if (fpsStats.stutterCount > 0) {
-    drawLegend("#ff5c6c", `Stutters (${fpsStats.stutterCount})`);
+    drawLegend("#f87171", `Stutters (${fpsStats.stutterCount})`);
   }
+
+  return { points, pad, plotW, plotH, cssWidth, cssHeight };
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -1371,6 +1438,15 @@ function renderShareCardPng(result) {
 
 
 
+// Mode & header controls
+const modeDiagnoseBtn = document.getElementById("modeDiagnoseBtn");
+const modeCompareBtn = document.getElementById("modeCompareBtn");
+const diagnoseView = document.getElementById("diagnoseView");
+const compareView = document.getElementById("compareView");
+const newLogBtn = document.getElementById("newLogBtn");
+const uploadCard = document.getElementById("uploadCard");
+
+// Upload controls
 const dropzone = document.getElementById("dropzone");
 const fileInput = document.getElementById("fileInput");
 const sampleButtons = document.getElementById("sampleButtons");
@@ -1378,18 +1454,33 @@ const pasteInput = document.getElementById("pasteInput");
 const analyzePasteBtn = document.getElementById("analyzePasteBtn");
 const clearBtn = document.getElementById("clearBtn");
 const statusMsg = document.getElementById("statusMsg");
+
+// Verdict & KPIs
 const resultsSection = document.getElementById("resultsSection");
+const healthRing = document.getElementById("healthRing");
+const healthScoreNum = document.getElementById("healthScoreNum");
 const fileMeta = document.getElementById("fileMeta");
+const verdictTitle = document.getElementById("verdictTitle");
+const verdictSub = document.getElementById("verdictSub");
+const kpiGrid = document.getElementById("kpiGrid");
 const summaryGrid = document.getElementById("summaryGrid");
+const quickShareBtn = document.getElementById("quickShareBtn");
+const quickCleanLogBtn = document.getElementById("quickCleanLogBtn");
+
+// Sub-tabs
+const subtabButtons = Array.from(document.querySelectorAll(".subtab"));
+const tabPanels = {
+  diagnoses: document.getElementById("panel-diagnoses"),
+  timeline: document.getElementById("panel-timeline"),
+  explorer: document.getElementById("panel-explorer"),
+  share: document.getElementById("panel-share"),
+};
+const tabDiagCount = document.getElementById("tabDiagCount");
+const tabLogCount = document.getElementById("tabLogCount");
+
+// Diagnoses & Fix Pack
 const severityCounts = document.getElementById("severityCounts");
 const findingsList = document.getElementById("findingsList");
-const reportOutput = document.getElementById("reportOutput");
-const copyReportBtn = document.getElementById("copyReportBtn");
-
-const perfChart = document.getElementById("perfChart");
-const perfBadges = document.getElementById("perfBadges");
-const downloadPngBtn = document.getElementById("downloadPngBtn");
-const downloadCleanLogBtn = document.getElementById("downloadCleanLogBtn");
 const downloadIniBtn = document.getElementById("downloadIniBtn");
 const downloadScriptBtn = document.getElementById("downloadScriptBtn");
 const iniPreviewLabel = document.getElementById("iniPreviewLabel");
@@ -1397,6 +1488,26 @@ const iniPreview = document.getElementById("iniPreview");
 const scriptPreviewLabel = document.getElementById("scriptPreviewLabel");
 const scriptPreview = document.getElementById("scriptPreview");
 
+// Interactive Timeline
+const perfChart = document.getElementById("perfChart");
+const perfBadges = document.getElementById("perfBadges");
+const chartTooltip = document.getElementById("chartTooltip");
+
+// Log Explorer
+const logSearchInput = document.getElementById("logSearchInput");
+const logFilterPills = Array.from(document.querySelectorAll(".filter-pill"));
+const explorerCount = document.getElementById("explorerCount");
+const logViewer = document.getElementById("logViewer");
+const downloadCleanLogBtn = document.getElementById("downloadCleanLogBtn");
+
+// Share & Report
+const pngPreviewImg = document.getElementById("pngPreviewImg");
+const copyPngBtn = document.getElementById("copyPngBtn");
+const downloadPngBtn = document.getElementById("downloadPngBtn");
+const reportOutput = document.getElementById("reportOutput");
+const copyReportBtn = document.getElementById("copyReportBtn");
+
+// Compare A/B
 const compareFileA = document.getElementById("compareFileA");
 const compareFileB = document.getElementById("compareFileB");
 const compareNameA = document.getElementById("compareNameA");
@@ -1409,7 +1520,12 @@ const compareMarkdown = document.getElementById("compareMarkdown");
 const copyCompareBtn = document.getElementById("copyCompareBtn");
 
 let lastResult = null;
+let lastPngDataUrl = "";
 let lastReportMarkdown = "";
+let lastChartMeta = null;
+let activeSubtab = "diagnoses";
+let activeLogFilter = "all";
+let highlightedLineNum = null;
 let compareResultA = null;
 let compareResultB = null;
 let lastCompareMarkdown = "";
@@ -1417,6 +1533,40 @@ let lastCompareMarkdown = "";
 function setStatus(msg, isError = false) {
   statusMsg.textContent = msg;
   statusMsg.classList.toggle("error", isError);
+}
+
+function setMode(mode) {
+  const isDiagnose = mode === "diagnose";
+  modeDiagnoseBtn.classList.toggle("active", isDiagnose);
+  modeDiagnoseBtn.setAttribute("aria-selected", String(isDiagnose));
+  modeCompareBtn.classList.toggle("active", !isDiagnose);
+  modeCompareBtn.setAttribute("aria-selected", String(!isDiagnose));
+  diagnoseView.classList.toggle("hidden", !isDiagnose);
+  compareView.classList.toggle("hidden", isDiagnose);
+  newLogBtn.classList.toggle("hidden", !isDiagnose || !lastResult);
+}
+
+function setSubtab(tabName) {
+  activeSubtab = tabName;
+  for (const btn of subtabButtons) {
+    const isActive = btn.dataset.tab === tabName;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  }
+  for (const [key, panel] of Object.entries(tabPanels)) {
+    panel.classList.toggle("hidden", key !== tabName);
+    panel.classList.toggle("active", key === tabName);
+  }
+  if (tabName === "timeline" && lastResult) {
+    // Wait one frame so canvas clientWidth is measured after becoming visible
+    requestAnimationFrame(() => {
+      lastChartMeta = drawPerformanceChart(perfChart, lastResult);
+    });
+  }
+  if (tabName === "share" && lastResult && !lastPngDataUrl) {
+    lastPngDataUrl = renderShareCardPng(lastResult);
+    pngPreviewImg.src = lastPngDataUrl;
+  }
 }
 
 async function copyToClipboard(text, btn, defaultLabel) {
@@ -1493,43 +1643,154 @@ async function readFilesToTextEntries(fileList) {
   return parsedFiles;
 }
 
+function renderLogExplorer() {
+  if (!lastResult) return;
+  const query = logSearchInput.value.trim().toLowerCase();
+  const lines = lastResult.cleanLines || [];
+  const filtered = lines.filter((item) => {
+    if (activeLogFilter !== "all" && item.level !== activeLogFilter) return false;
+    if (query && !item.text.toLowerCase().includes(query)) return false;
+    return true;
+  });
+
+  const maxRender = 450;
+  const slice = filtered.slice(0, maxRender);
+  explorerCount.textContent =
+    filtered.length > maxRender
+      ? `Showing first ${maxRender} of ${filtered.length.toLocaleString()} matching lines (refine search to narrow down).`
+      : `Showing ${filtered.length.toLocaleString()} of ${lines.length.toLocaleString()} lines.`;
+
+  logViewer.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  let scrollTarget = null;
+
+  for (const item of slice) {
+    const row = document.createElement("div");
+    row.className = `log-row ${item.level}${item.num === highlightedLineNum ? " highlight" : ""}`;
+    row.dataset.line = String(item.num);
+
+    const ln = document.createElement("span");
+    ln.className = "log-ln";
+    ln.textContent = String(item.num);
+
+    const txt = document.createElement("span");
+    txt.textContent = item.text;
+
+    row.append(ln, txt);
+    frag.appendChild(row);
+    if (item.num === highlightedLineNum) scrollTarget = row;
+  }
+
+  logViewer.appendChild(frag);
+  if (scrollTarget) {
+    scrollTarget.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+
+function jumpToLogLine(lineNum) {
+  highlightedLineNum = lineNum;
+  activeLogFilter = "all";
+  logSearchInput.value = "";
+  for (const p of logFilterPills) p.classList.toggle("active", p.dataset.filter === "all");
+  setSubtab("explorer");
+  renderLogExplorer();
+}
+
 function renderResults(result) {
   lastResult = result;
-  resultsSection.classList.remove("hidden");
-  fileMeta.textContent = `${result.fileCount} file(s) • ${result.lineCount.toLocaleString()} lines`;
+  lastPngDataUrl = "";
+  highlightedLineNum = null;
 
+  uploadCard.classList.add("hidden");
+  resultsSection.classList.remove("hidden");
+  newLogBtn.classList.remove("hidden");
+
+  // Verdict Banner
+  const hs = result.healthScore;
+  healthRing.className = `health-ring ${hs.tone}`;
+  healthScoreNum.textContent = String(hs.score);
+  fileMeta.textContent = `${result.fileNames.join(", ")} • ${result.lineCount.toLocaleString()} lines`;
+  verdictTitle.textContent = hs.label;
+  verdictSub.textContent = result.findings[0]
+    ? result.findings[0].title
+    : "No fatal issues detected.";
+
+  // Top 4 bold KPIs
   const m = result.meta;
-  const tiles = [
-    ["Build", m.build || "Unknown"],
-    ["GPU", m.gpu ? `${m.gpu}${m.vramGb ? ` (${m.vramGb} GB)` : ""}` : "Not detected"],
-    ["Driver", m.driver || "Not detected"],
-    ["OS / Platform", m.os || "Not detected"],
-    ["Console Profile", m.consoleProfile || "Default / Unknown"],
-    ["Stream Budget", m.streamBudgetMb ? `${m.streamBudgetMb} MB` : "Default"],
-    ["NVIDIA Shader Heap", m.nvHeapMb ? `${m.nvHeapMb} MiB` : m.isNvidia ? "Not logged" : "N/A"],
-    ["Resolution", m.outputResolution || m.swapChainResolution || "Not detected"],
-    ["Upscaler / FG", [m.upscaler, m.frameGen ? `FG ${m.frameGen}` : null].filter(Boolean).join(" • ") || "Not detected"],
+  const fps = result.fpsStats;
+  const topKpis = [
     [
-      "Observed FPS",
-      result.fpsStats
-        ? `${result.fpsStats.median.toFixed(1)} med • ${result.fpsStats.onePercentLow.toFixed(1)} 1% low`
-        : "No samples",
+      "Median FPS",
+      fps ? `${fps.median.toFixed(1)} fps` : "No samples",
+      fps ? `Avg ${fps.avg.toFixed(1)} • Range ${fps.min.toFixed(0)}–${fps.max.toFixed(0)}` : "crashes.log / startup only",
+    ],
+    [
+      "1% Low FPS",
+      fps ? `${fps.onePercentLow.toFixed(1)} fps` : "—",
+      fps ? `${fps.stutterCount} stutter spike(s) detected` : "No frame-time data",
+    ],
+    [
+      "GPU & VRAM",
+      m.gpu || "Not detected",
+      [m.vramGb ? `${m.vramGb} GB VRAM` : null, m.os].filter(Boolean).join(" • ") || "OS unknown",
+    ],
+    [
+      "Active Issues",
+      hs.criticalCount > 0
+        ? `${hs.criticalCount} Critical`
+        : hs.warningCount > 0
+          ? `${hs.warningCount} Warning(s)`
+          : "0 Critical",
+      hs.criticalCount > 0 ? "1-click fix pack ready below" : "All checks clear",
     ],
   ];
 
-  summaryGrid.innerHTML = "";
-  for (const [label, value] of tiles) {
+  kpiGrid.innerHTML = "";
+  for (const [label, value, sub] of topKpis) {
     const tile = document.createElement("div");
-    tile.className = "stat-tile";
+    tile.className = "kpi-tile";
     const l = document.createElement("div");
     l.className = "stat-label";
     l.textContent = label;
     const v = document.createElement("div");
-    v.className = "stat-value";
+    v.className = "kpi-value";
     v.textContent = value;
-    tile.append(l, v);
-    summaryGrid.appendChild(tile);
+    const s = document.createElement("div");
+    s.className = "kpi-sub";
+    s.textContent = sub;
+    tile.append(l, v, s);
+    kpiGrid.appendChild(tile);
   }
+
+  // Secondary full specs drawer
+  const specItems = [
+    ["Build", m.build || "Unknown"],
+    ["Driver", m.driver || "Not detected"],
+    ["Console Profile", m.consoleProfile || "Default"],
+    ["Stream Budget", m.streamBudgetMb ? `${m.streamBudgetMb} MB` : "Auto / Default"],
+    ["NVIDIA Shader Heap", m.nvHeapMb ? `${m.nvHeapMb} MiB` : m.isNvidia ? "Not logged" : "N/A"],
+    ["Resolution", m.outputResolution || m.swapChainResolution || "Not detected"],
+    ["Upscaler / FG", [m.upscaler, m.frameGen ? `FG ${m.frameGen}` : null].filter(Boolean).join(" • ") || "Not detected"],
+    ["Median Draws/Frame", result.drawStats ? `${result.drawStats.median} (peak ${result.drawStats.max})` : "Not logged"],
+  ];
+
+  summaryGrid.innerHTML = "";
+  for (const [label, value] of specItems) {
+    const item = document.createElement("div");
+    item.className = "spec-item";
+    const l = document.createElement("div");
+    l.className = "stat-label";
+    l.textContent = label;
+    const v = document.createElement("div");
+    v.className = "spec-val";
+    v.textContent = value;
+    item.append(l, v);
+    summaryGrid.appendChild(item);
+  }
+
+  // Tab counts
+  tabDiagCount.textContent = String(result.findings.length);
+  tabLogCount.textContent = result.lineCount.toLocaleString();
 
   // Fix-file previews & script button label
   downloadScriptBtn.textContent = `Download ${result.fixFiles.scriptName}`;
@@ -1538,24 +1799,24 @@ function renderResults(result) {
   scriptPreviewLabel.textContent = result.fixFiles.scriptName;
   scriptPreview.textContent = result.fixFiles.scriptContent;
 
-  // Performance badges & Canvas timeline chart
+  // Performance badges
   perfBadges.innerHTML = "";
-  if (result.fpsStats) {
+  if (fps) {
     const addPerfBadge = (cls, text) => {
       const b = document.createElement("span");
       b.className = `sev-badge ${cls}`;
       b.textContent = text;
       perfBadges.appendChild(b);
     };
-    addPerfBadge("ok", `Median ${result.fpsStats.median.toFixed(1)} fps`);
-    addPerfBadge("info", `Avg ${result.fpsStats.avg.toFixed(1)} fps`);
-    addPerfBadge("warning", `1% Low ${result.fpsStats.onePercentLow.toFixed(1)} fps`);
-    if (result.fpsStats.stutterCount > 0) {
-      addPerfBadge("critical", `${result.fpsStats.stutterCount} stutter spike(s)`);
+    addPerfBadge("ok", `Median ${fps.median.toFixed(1)} fps`);
+    addPerfBadge("info", `Avg ${fps.avg.toFixed(1)} fps`);
+    addPerfBadge("warning", `1% Low ${fps.onePercentLow.toFixed(1)} fps`);
+    if (fps.stutterCount > 0) {
+      addPerfBadge("critical", `${fps.stutterCount} stutter spike(s)`);
     }
   }
-  drawPerformanceChart(perfChart, result);
 
+  // Findings list
   const counts = { critical: 0, warning: 0, info: 0, ok: 0 };
   for (const f of result.findings) counts[f.severity] = (counts[f.severity] || 0) + 1;
 
@@ -1631,6 +1892,10 @@ function renderResults(result) {
 
   lastReportMarkdown = result.reportMarkdown;
   reportOutput.textContent = lastReportMarkdown;
+
+  // Render log explorer & default to Diagnoses tab
+  renderLogExplorer();
+  setSubtab("diagnoses");
 }
 
 function renderComparison() {
@@ -1649,20 +1914,20 @@ function renderComparison() {
 
   for (const [label, m, higherIsBetter, unit] of cards) {
     const tile = document.createElement("div");
-    tile.className = "stat-tile";
+    tile.className = "kpi-tile";
 
     const l = document.createElement("div");
     l.className = "stat-label";
     l.textContent = label;
 
     const v = document.createElement("div");
-    v.className = "stat-value";
+    v.className = "kpi-value";
     const beforeTxt = m.before != null ? `${m.before}${unit}` : "—";
     const afterTxt = m.after != null ? `${m.after}${unit}` : "—";
     v.textContent = `${beforeTxt} → ${afterTxt}`;
 
     const d = document.createElement("div");
-    d.className = "muted";
+    d.className = "kpi-sub";
     if (m.delta != null) {
       const sign = m.delta > 0 ? "+" : "";
       const pct = m.pct != null ? ` (${sign}${m.pct}%)` : "";
@@ -1717,10 +1982,25 @@ async function handleFileList(fileList) {
     }
     const result = analyzeLogs(parsedFiles);
     renderResults(result);
-    setStatus(`Analyzed ${result.fileCount} file(s) locally.`);
+    setStatus("");
   } catch (err) {
     setStatus(`Could not read file(s): ${err.message}`, true);
   }
+}
+
+// Wire top mode tabs & New Log toggle
+modeDiagnoseBtn.addEventListener("click", () => setMode("diagnose"));
+modeCompareBtn.addEventListener("click", () => setMode("compare"));
+newLogBtn.addEventListener("click", () => {
+  uploadCard.classList.toggle("hidden");
+  if (!uploadCard.classList.contains("hidden")) {
+    uploadCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+// Wire sub-tabs
+for (const btn of subtabButtons) {
+  btn.addEventListener("click", () => setSubtab(btn.dataset.tab));
 }
 
 // Wire sample buttons
@@ -1732,7 +2012,6 @@ for (const sample of Object.values(SAMPLE_LOGS)) {
   btn.addEventListener("click", () => {
     const result = analyzeLogs([{ name: sample.fileName, text: sample.text }]);
     renderResults(result);
-    setStatus(`Loaded sample: ${sample.label}`);
   });
   sampleButtons.appendChild(btn);
 }
@@ -1767,26 +2046,110 @@ analyzePasteBtn.addEventListener("click", () => {
   }
   const result = analyzeLogs([{ name: "pasted.log", text }]);
   renderResults(result);
-  setStatus("Analyzed pasted text locally.");
 });
 
 clearBtn.addEventListener("click", () => {
   pasteInput.value = "";
   fileInput.value = "";
   resultsSection.classList.add("hidden");
+  uploadCard.classList.remove("hidden");
+  newLogBtn.classList.add("hidden");
   lastResult = null;
   setStatus("");
 });
 
-copyReportBtn.addEventListener("click", () => {
-  copyToClipboard(lastReportMarkdown, copyReportBtn, "Copy Markdown Report");
+// Quick actions in Verdict Banner
+quickShareBtn.addEventListener("click", () => setSubtab("share"));
+quickCleanLogBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  triggerDownload("play-redacted.log", lastResult.cleanLog);
 });
+
+// Interactive Chart hover & click-to-jump
+perfChart.addEventListener("mousemove", (e) => {
+  if (!lastResult || !lastChartMeta || !lastChartMeta.points.length) return;
+  const rect = perfChart.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const { points, pad, plotW } = lastChartMeta;
+  const ratio = Math.max(0, Math.min(1, (mx - pad.left) / Math.max(1, plotW)));
+  const idx = Math.round(ratio * (points.length - 1));
+  const pt = points[idx];
+  if (!pt) return;
+
+  drawPerformanceChart(perfChart, lastResult, { hoverIndex: idx });
+  chartTooltip.classList.remove("hidden");
+  chartTooltip.innerHTML = [
+    `<strong>${pt.fps.toFixed(1)} fps</strong> (${pt.ms.toFixed(1)} ms)`,
+    pt.draws != null ? `${pt.draws.toLocaleString()} draws/frame` : null,
+    `Line ${pt.line} • click to inspect`,
+  ]
+    .filter(Boolean)
+    .join("<br>");
+
+  const tipW = chartTooltip.offsetWidth || 160;
+  const left = Math.min(rect.width - tipW - 10, Math.max(10, mx + 12));
+  chartTooltip.style.left = `${left}px`;
+  chartTooltip.style.top = "12px";
+});
+
+perfChart.addEventListener("mouseleave", () => {
+  chartTooltip.classList.add("hidden");
+  if (lastResult && activeSubtab === "timeline") {
+    lastChartMeta = drawPerformanceChart(perfChart, lastResult);
+  }
+});
+
+perfChart.addEventListener("click", (e) => {
+  if (!lastResult || !lastChartMeta || !lastChartMeta.points.length) return;
+  const rect = perfChart.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const { points, pad, plotW } = lastChartMeta;
+  const ratio = Math.max(0, Math.min(1, (mx - pad.left) / Math.max(1, plotW)));
+  const idx = Math.round(ratio * (points.length - 1));
+  const pt = points[idx];
+  if (pt) jumpToLogLine(pt.line);
+});
+
+// Log Explorer search & filter pills
+logSearchInput.addEventListener("input", () => {
+  highlightedLineNum = null;
+  renderLogExplorer();
+});
+for (const pill of logFilterPills) {
+  pill.addEventListener("click", () => {
+    activeLogFilter = pill.dataset.filter;
+    highlightedLineNum = null;
+    for (const p of logFilterPills) p.classList.toggle("active", p === pill);
+    renderLogExplorer();
+  });
+}
 
 // Export & 1-click fix file downloads
 downloadPngBtn.addEventListener("click", () => {
   if (!lastResult) return;
-  const dataUrl = renderShareCardPng(lastResult);
-  triggerDataUrlDownload("larp-doctor-summary.png", dataUrl);
+  if (!lastPngDataUrl) lastPngDataUrl = renderShareCardPng(lastResult);
+  triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+});
+
+copyPngBtn.addEventListener("click", async () => {
+  if (!lastResult) return;
+  if (!lastPngDataUrl) lastPngDataUrl = renderShareCardPng(lastResult);
+  try {
+    const res = await fetch(lastPngDataUrl);
+    const blob = await res.blob();
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    copyPngBtn.textContent = "Copied PNG! Paste in Discord";
+    setTimeout(() => {
+      copyPngBtn.textContent = "Copy PNG to Clipboard";
+    }, 2000);
+  } catch {
+    // Fallback if clipboard image API is blocked on file://
+    triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+    copyPngBtn.textContent = "Downloaded PNG instead";
+    setTimeout(() => {
+      copyPngBtn.textContent = "Copy PNG to Clipboard";
+    }, 2000);
+  }
 });
 
 downloadCleanLogBtn.addEventListener("click", () => {
@@ -1802,6 +2165,10 @@ downloadIniBtn.addEventListener("click", () => {
 downloadScriptBtn.addEventListener("click", () => {
   if (!lastResult) return;
   triggerDownload(lastResult.fixFiles.scriptName, lastResult.fixFiles.scriptContent);
+});
+
+copyReportBtn.addEventListener("click", () => {
+  copyToClipboard(lastReportMarkdown, copyReportBtn, "Copy Markdown Report");
 });
 
 // A/B Compare handlers
@@ -1840,8 +2207,8 @@ copyCompareBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("resize", () => {
-  if (lastResult && !resultsSection.classList.contains("hidden")) {
-    drawPerformanceChart(perfChart, lastResult);
+  if (lastResult && activeSubtab === "timeline" && !resultsSection.classList.contains("hidden")) {
+    lastChartMeta = drawPerformanceChart(perfChart, lastResult);
   }
 });
 

@@ -6,174 +6,356 @@
     <title>LarpCity Log &amp; Crash Doctor</title>
     <meta
       name="description"
-      content="Instant, 100% local browser diagnostics for LarpCity play.log, crashes.log, and zip-logs archives. Auto-detects GPU crashes, shader heap limits, streaming pressure, and builds redacted GitHub bug reports."
+      content="100% local browser diagnostics for LarpCity play.log, crashes.log, and zip-logs. Interactive FPS & 1% low charts, A/B benchmark diff, searchable redacted log explorer, and shareable PNG summary cards."
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="hero">
-      <div class="container hero-inner">
-        <div>
-          <div class="badge-row">
-            <span class="pill pill-accent">100% Local &amp; Private</span>
-            <span class="pill">Zero Uploads</span>
-            <span class="pill">Open Source (MIT)</span>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">LD</div>
+          <div>
+            <div class="brand-title">LarpCity Log &amp; Crash Doctor</div>
+            <div class="brand-sub">100% local in your browser • zero uploads</div>
           </div>
-          <h1>LarpCity Log &amp; Crash Doctor</h1>
-          <p class="subtitle">
-            Drop your <code>play.log</code>, <code>crashes.log</code>, <code>options.ini</code>, or
-            <code>zip-logs</code> archive for instant plain-English crash diagnosis, copy-paste fixes,
-            and a privacy-redacted GitHub issue report.
-          </p>
         </div>
-        <div class="hero-actions">
+
+        <nav class="mode-tabs" role="tablist" aria-label="Workspace mode">
+          <button
+            id="modeDiagnoseBtn"
+            class="mode-tab active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+          >
+            Diagnose Log
+          </button>
+          <button
+            id="modeCompareBtn"
+            class="mode-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            Compare A/B
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button id="newLogBtn" class="btn btn-ghost btn-sm hidden" type="button">
+            + Load Another Log
+          </button>
           <a
-            class="btn btn-ghost"
+            class="btn btn-ghost btn-sm"
             href="https://github.com/larpcity/larp/blob/main/docs/troubleshooting-and-crashes.md"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Official Crash Docs ↗
+            Crash Docs ↗
           </a>
         </div>
       </div>
     </header>
 
-    <main class="container">
-      <section class="card input-card">
-        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop LarpCity log files or click to browse">
-          <div class="dropzone-icon" aria-hidden="true">🩺</div>
-          <div class="dropzone-title">Drop <code>play.log</code>, <code>crashes.log</code>, or <code>zip-logs</code> <code>.zip</code> here</div>
-          <div class="dropzone-sub">or click to choose files — everything runs locally in your browser</div>
-          <input
-            id="fileInput"
-            type="file"
-            multiple
-            accept=".log,.txt,.ini,.err,.env,.zip"
-            hidden
-          />
-        </div>
-
-        <div class="samples-bar">
-          <span class="samples-label">Try a sample log:</span>
-          <div id="sampleButtons" class="sample-buttons"></div>
-        </div>
-
-        <details class="paste-box">
-          <summary>Or paste raw log text directly</summary>
-          <textarea
-            id="pasteInput"
-            rows="6"
-            placeholder="Paste lines from play.log, crashes.log, or options.ini here..."
-          ></textarea>
-          <div class="paste-actions">
-            <button id="analyzePasteBtn" class="btn btn-primary" type="button">Analyze Pasted Text</button>
-            <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
-          </div>
-        </details>
-
-        <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
-      </section>
-
-      <section id="resultsSection" class="results hidden">
-        <div class="card summary-card">
-          <div class="section-header">
-            <h2>Session Summary</h2>
-            <span id="fileMeta" class="muted"></span>
-          </div>
-          <div id="summaryGrid" class="summary-grid"></div>
-          <div class="export-bar">
-            <button id="downloadPngBtn" class="btn btn-primary btn-sm" type="button">Download Shareable PNG Card</button>
-            <button id="downloadCleanLogBtn" class="btn btn-ghost btn-sm" type="button">Download Clean Redacted Log</button>
-            <button id="downloadIniBtn" class="btn btn-ghost btn-sm" type="button">Download Custom options.ini</button>
-            <button id="downloadScriptBtn" class="btn btn-ghost btn-sm" type="button">Download Fix Script</button>
-          </div>
-          <details class="fix-preview-box">
-            <summary>Preview generated options.ini &amp; fix script</summary>
-            <div class="fix-preview-grid">
-              <div>
-                <div class="stat-label" id="iniPreviewLabel">options.ini</div>
-                <pre id="iniPreview" class="code-block"></pre>
-              </div>
-              <div>
-                <div class="stat-label" id="scriptPreviewLabel">fix-larp.ps1</div>
-                <pre id="scriptPreview" class="code-block"></pre>
-              </div>
-            </div>
-          </details>
-        </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h2>Performance Timeline &amp; 1% Lows</h2>
-            <div id="perfBadges" class="severity-counts"></div>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="perfChart" height="240" aria-label="FPS performance timeline chart"></canvas>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h2>Diagnoses &amp; Recommended Fixes</h2>
-            <div id="severityCounts" class="severity-counts"></div>
-          </div>
-          <div id="findingsList" class="findings-list"></div>
-        </div>
-
-        <div class="card">
-          <div class="section-header">
-            <h2>Redacted GitHub Bug Report</h2>
-            <button id="copyReportBtn" class="btn btn-primary" type="button">Copy Markdown Report</button>
-          </div>
-          <p class="muted report-note">
-            Windows &amp; Linux usernames in file paths are automatically replaced with <code>&lt;redacted&gt;</code>.
-            Ready to paste into <a href="https://github.com/larpcity/larp/issues/6615" target="_blank" rel="noopener noreferrer">larpcity/larp#6615</a>.
-          </p>
-          <pre id="reportOutput" class="code-block"></pre>
-        </div>
-      </section>
-
-      <section class="card compare-card">
-        <div class="section-header">
-          <div>
-            <h2>Before vs. After Benchmark Diff (A/B Compare)</h2>
-            <p class="muted compare-sub">
-              Compare two <code>play.log</code> runs (e.g. before/after an update, <code>series-s</code> vs <code>series-x</code>, or changing <code>stream_budget</code> / DLSS).
+    <main class="container main-wrap">
+      <!-- MODE 1: DIAGNOSE SINGLE LOG / ZIP -->
+      <section id="diagnoseView">
+        <section id="uploadCard" class="card upload-card">
+          <div class="upload-intro">
+            <h1>Instant crash diagnosis, FPS timeline &amp; 1-click fixes</h1>
+            <p class="muted">
+              Drop <code>play.log</code>, <code>crashes.log</code>, <code>options.ini</code>, or a
+              <code>zip-logs</code> <code>.zip</code> archive. Everything stays offline on your PC.
             </p>
           </div>
-          <button id="sampleCompareBtn" class="btn btn-ghost btn-sm" type="button">Try Sample A/B Diff</button>
-        </div>
 
-        <div class="compare-inputs">
-          <label class="compare-slot">
-            <span class="stat-label">Baseline Log (Before)</span>
-            <input id="compareFileA" type="file" accept=".log,.txt,.ini,.err,.zip" />
-            <span id="compareNameA" class="muted">No file selected</span>
-          </label>
-          <label class="compare-slot">
-            <span class="stat-label">New Log (After)</span>
-            <input id="compareFileB" type="file" accept=".log,.txt,.ini,.err,.zip" />
-            <span id="compareNameB" class="muted">No file selected</span>
-          </label>
-        </div>
-
-        <div id="compareOutput" class="compare-output hidden">
-          <div id="compareGrid" class="summary-grid"></div>
-          <div id="compareNotes" class="compare-notes"></div>
-          <div class="section-header compare-md-head">
-            <span class="muted">Markdown Benchmark Table (Discord / Reddit / GitHub)</span>
-            <button id="copyCompareBtn" class="btn btn-primary btn-sm" type="button">Copy Benchmark Table</button>
+          <div
+            id="dropzone"
+            class="dropzone"
+            tabindex="0"
+            role="button"
+            aria-label="Drop LarpCity log files or click to browse"
+          >
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <div class="dropzone-title">
+              Drop your LarpCity logs or <code>.zip</code> here, or <span class="link-like">browse files</span>
+            </div>
+            <div class="dropzone-sub">
+              Supports ANSI-colored logs, UTF-16 logs, and <code>bin\larp.exe zip-logs</code> archives
+            </div>
+            <input
+              id="fileInput"
+              type="file"
+              multiple
+              accept=".log,.txt,.ini,.err,.env,.zip"
+              hidden
+            />
           </div>
-          <pre id="compareMarkdown" class="code-block"></pre>
+
+          <div class="samples-bar">
+            <span class="samples-label">Try a sample:</span>
+            <div id="sampleButtons" class="sample-buttons"></div>
+          </div>
+
+          <details class="paste-box">
+            <summary>Or paste raw log text directly</summary>
+            <textarea
+              id="pasteInput"
+              rows="5"
+              placeholder="Paste lines from play.log, crashes.log, or options.ini..."
+            ></textarea>
+            <div class="paste-actions">
+              <button id="analyzePasteBtn" class="btn btn-primary btn-sm" type="button">
+                Analyze Pasted Text
+              </button>
+              <button id="clearBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+            </div>
+          </details>
+
+          <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- RESULTS DASHBOARD -->
+        <section id="resultsSection" class="results hidden">
+          <!-- Verdict & Top 4 KPIs -->
+          <div id="verdictCard" class="card verdict-card">
+            <div class="verdict-top">
+              <div class="verdict-main">
+                <div id="healthRing" class="health-ring ok" aria-label="Session health score">
+                  <span id="healthScoreNum">100</span>
+                  <small>/100</small>
+                </div>
+                <div>
+                  <div class="verdict-eyebrow" id="fileMeta"></div>
+                  <h2 id="verdictTitle" class="verdict-title">Healthy Run</h2>
+                  <p id="verdictSub" class="muted verdict-sub"></p>
+                </div>
+              </div>
+              <div class="verdict-actions">
+                <button id="quickShareBtn" class="btn btn-primary btn-sm" type="button">
+                  Share PNG Card
+                </button>
+                <button id="quickCleanLogBtn" class="btn btn-ghost btn-sm" type="button">
+                  Export Redacted Log
+                </button>
+              </div>
+            </div>
+
+            <div id="kpiGrid" class="kpi-grid"></div>
+
+            <details class="specs-drawer">
+              <summary>Full detected hardware &amp; session settings</summary>
+              <div id="summaryGrid" class="specs-grid"></div>
+            </details>
+          </div>
+
+          <!-- Clean 4-Tab Result Workspace -->
+          <div class="subtabs" role="tablist" aria-label="Result sections">
+            <button class="subtab active" type="button" role="tab" data-tab="diagnoses" aria-selected="true">
+              Diagnoses &amp; Fixes <span id="tabDiagCount" class="tab-pill">0</span>
+            </button>
+            <button class="subtab" type="button" role="tab" data-tab="timeline" aria-selected="false">
+              FPS Timeline
+            </button>
+            <button class="subtab" type="button" role="tab" data-tab="explorer" aria-selected="false">
+              Log Explorer <span id="tabLogCount" class="tab-pill">0</span>
+            </button>
+            <button class="subtab" type="button" role="tab" data-tab="share" aria-selected="false">
+              Share &amp; Bug Report
+            </button>
+          </div>
+
+          <!-- TAB 1: DIAGNOSES & 1-CLICK FIX PACK -->
+          <div id="panel-diagnoses" class="tab-panel active">
+            <div class="card">
+              <div class="section-header">
+                <h3>Diagnoses &amp; Recommended Fixes</h3>
+                <div id="severityCounts" class="severity-counts"></div>
+              </div>
+              <div id="findingsList" class="findings-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <div>
+                  <h3>1-Click Custom Fix Pack</h3>
+                  <p class="muted section-sub">
+                    Tailored to your detected GPU, VRAM, and crash signatures—no manual editing needed.
+                  </p>
+                </div>
+                <div class="btn-group">
+                  <button id="downloadIniBtn" class="btn btn-ghost btn-sm" type="button">
+                    Download options.ini
+                  </button>
+                  <button id="downloadScriptBtn" class="btn btn-primary btn-sm" type="button">
+                    Download fix-larp.ps1
+                  </button>
+                </div>
+              </div>
+              <div class="fix-preview-grid">
+                <div>
+                  <div class="stat-label" id="iniPreviewLabel">options.ini</div>
+                  <pre id="iniPreview" class="code-block"></pre>
+                </div>
+                <div>
+                  <div class="stat-label" id="scriptPreviewLabel">fix-larp.ps1</div>
+                  <pre id="scriptPreview" class="code-block"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: INTERACTIVE FPS TIMELINE -->
+          <div id="panel-timeline" class="tab-panel hidden">
+            <div class="card">
+              <div class="section-header">
+                <div>
+                  <h3>Interactive FPS &amp; Frame-Time Timeline</h3>
+                  <p class="muted section-sub">
+                    Hover to inspect exact FPS, frame-time &amp; draw calls. Click any point to jump straight to that line in Log Explorer.
+                  </p>
+                </div>
+                <div id="perfBadges" class="severity-counts"></div>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="perfChart" height="270" aria-label="Interactive FPS performance timeline"></canvas>
+                <div id="chartTooltip" class="chart-tooltip hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: SEARCHABLE REDACTED LOG EXPLORER -->
+          <div id="panel-explorer" class="tab-panel hidden">
+            <div class="card">
+              <div class="section-header">
+                <div>
+                  <h3>Redacted Log Explorer</h3>
+                  <p class="muted section-sub">
+                    ANSI color codes stripped and usernames automatically replaced with <code>&lt;redacted&gt;</code>.
+                  </p>
+                </div>
+                <button id="downloadCleanLogBtn" class="btn btn-ghost btn-sm" type="button">
+                  Download Clean .log
+                </button>
+              </div>
+
+              <div class="explorer-toolbar">
+                <input
+                  id="logSearchInput"
+                  class="search-input"
+                  type="search"
+                  placeholder="Search log lines (e.g. dlss, budget, error, winmm)..."
+                />
+                <div class="filter-pills" id="logFilterPills">
+                  <button class="filter-pill active" type="button" data-filter="all">All</button>
+                  <button class="filter-pill" type="button" data-filter="error">Errors</button>
+                  <button class="filter-pill" type="button" data-filter="warn">Warnings</button>
+                  <button class="filter-pill" type="button" data-filter="fps">FPS</button>
+                </div>
+              </div>
+              <div id="explorerCount" class="muted explorer-count"></div>
+              <div id="logViewer" class="log-viewer" role="region" aria-label="Redacted log lines"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: SHAREABLE PNG CARD & GITHUB BUG REPORT -->
+          <div id="panel-share" class="tab-panel hidden">
+            <div class="card">
+              <div class="section-header">
+                <div>
+                  <h3>Shareable Discord / Reddit Performance Card</h3>
+                  <p class="muted section-sub">
+                    Copy the PNG straight to your clipboard and press Ctrl+V in Discord, or download it.
+                  </p>
+                </div>
+                <div class="btn-group">
+                  <button id="copyPngBtn" class="btn btn-primary btn-sm" type="button">
+                    Copy PNG to Clipboard
+                  </button>
+                  <button id="downloadPngBtn" class="btn btn-ghost btn-sm" type="button">
+                    Download PNG
+                  </button>
+                </div>
+              </div>
+              <div class="png-preview-wrap">
+                <img id="pngPreviewImg" class="png-preview-img" alt="Shareable LarpCity performance summary card preview" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <div>
+                  <h3>Redacted GitHub Bug Report</h3>
+                  <p class="muted section-sub">
+                    Ready to paste into
+                    <a href="https://github.com/larpcity/larp/issues/6615" target="_blank" rel="noopener noreferrer">larpcity/larp#6615</a>.
+                  </p>
+                </div>
+                <button id="copyReportBtn" class="btn btn-primary btn-sm" type="button">
+                  Copy Markdown Report
+                </button>
+              </div>
+              <pre id="reportOutput" class="code-block"></pre>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- MODE 2: BEFORE VS. AFTER BENCHMARK DIFF -->
+      <section id="compareView" class="hidden">
+        <div class="card compare-card">
+          <div class="section-header">
+            <div>
+              <h2>Before vs. After Benchmark Diff (A/B Compare)</h2>
+              <p class="muted section-sub">
+                Drop two <code>play.log</code> runs (e.g., before/after an update, <code>series-s</code> vs <code>series-x</code>, or changing <code>stream_budget</code> / DLSS).
+              </p>
+            </div>
+            <button id="sampleCompareBtn" class="btn btn-primary btn-sm" type="button">
+              Try Sample A/B Diff
+            </button>
+          </div>
+
+          <div class="compare-inputs">
+            <label class="compare-slot">
+              <span class="stat-label">1. Baseline Log (Before)</span>
+              <input id="compareFileA" type="file" accept=".log,.txt,.ini,.err,.zip" />
+              <span id="compareNameA" class="muted">No file selected</span>
+            </label>
+            <label class="compare-slot">
+              <span class="stat-label">2. New Log (After)</span>
+              <input id="compareFileB" type="file" accept=".log,.txt,.ini,.err,.zip" />
+              <span id="compareNameB" class="muted">No file selected</span>
+            </label>
+          </div>
+
+          <div id="compareOutput" class="compare-output hidden">
+            <div id="compareGrid" class="kpi-grid"></div>
+            <div id="compareNotes" class="compare-notes"></div>
+            <div class="section-header compare-md-head">
+              <span class="muted">Markdown Benchmark Table (Discord / Reddit / GitHub)</span>
+              <button id="copyCompareBtn" class="btn btn-primary btn-sm" type="button">
+                Copy Benchmark Table
+              </button>
+            </div>
+            <pre id="compareMarkdown" class="code-block"></pre>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="footer container">
       <p>
-        Community companion tool for <a href="https://github.com/larpcity/larp" target="_blank" rel="noopener noreferrer">larpcity/larp</a>.
-        Not affiliated with OpenAI or Rockstar. All analysis runs offline in your browser.
+        Open-source community companion for
+        <a href="https://github.com/larpcity/larp" target="_blank" rel="noopener noreferrer">larpcity/larp</a>.
+        All analysis runs locally in your browser—no data ever leaves your device.
       </p>
     </footer>
 

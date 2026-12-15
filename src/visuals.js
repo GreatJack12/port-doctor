@@ -19,13 +19,13 @@ function downsampleTimeline(timeline, maxPoints) {
 }
 
 export function drawPerformanceChart(canvas, result, options = {}) {
-  if (!canvas || !canvas.getContext) return;
+  if (!canvas || !canvas.getContext) return null;
   const timeline = result?.meta?.timeline || [];
   const fpsStats = result?.fpsStats;
 
   const dpr = options.dpr || (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
   const cssWidth = options.width || canvas.clientWidth || 880;
-  const cssHeight = options.height || 240;
+  const cssHeight = options.height || 260;
 
   canvas.width = Math.round(cssWidth * dpr);
   canvas.height = Math.round(cssHeight * dpr);
@@ -38,11 +38,11 @@ export function drawPerformanceChart(canvas, result, options = {}) {
   ctx.scale(dpr, dpr);
 
   // Background
-  ctx.fillStyle = options.bg || "#0b0f17";
+  ctx.fillStyle = options.bg || "#0d1117";
   ctx.fillRect(0, 0, cssWidth, cssHeight);
 
   if (!fpsStats || timeline.length < 2) {
-    ctx.fillStyle = "#93a4c3";
+    ctx.fillStyle = "#8b98b0";
     ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.fillText(
@@ -52,10 +52,10 @@ export function drawPerformanceChart(canvas, result, options = {}) {
       cssWidth / 2,
       cssHeight / 2
     );
-    return;
+    return null;
   }
 
-  const pad = { top: 22, right: 20, bottom: 32, left: 48 };
+  const pad = { top: 22, right: 20, bottom: 34, left: 48 };
   const plotW = cssWidth - pad.left - pad.right;
   const plotH = cssHeight - pad.top - pad.bottom;
 
@@ -67,9 +67,9 @@ export function drawPerformanceChart(canvas, result, options = {}) {
   const yOf = (fps) => pad.top + plotH - ((fps - minY) / (maxY - minY)) * plotH;
 
   // Horizontal grid lines
-  ctx.strokeStyle = "rgba(147, 164, 195, 0.14)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
   ctx.lineWidth = 1;
-  ctx.fillStyle = "#93a4c3";
+  ctx.fillStyle = "#8b98b0";
   ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
   ctx.textAlign = "right";
   const steps = 4;
@@ -85,8 +85,8 @@ export function drawPerformanceChart(canvas, result, options = {}) {
 
   // Area fill under FPS curve
   const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
-  grad.addColorStop(0, "rgba(79, 140, 255, 0.34)");
-  grad.addColorStop(1, "rgba(79, 140, 255, 0.02)");
+  grad.addColorStop(0, "rgba(96, 165, 250, 0.30)");
+  grad.addColorStop(1, "rgba(96, 165, 250, 0.01)");
 
   ctx.beginPath();
   ctx.moveTo(xOf(0), pad.top + plotH);
@@ -106,7 +106,7 @@ export function drawPerformanceChart(canvas, result, options = {}) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = "#4f8cff";
+  ctx.strokeStyle = "#60a5fa";
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -114,7 +114,7 @@ export function drawPerformanceChart(canvas, result, options = {}) {
   const medY = yOf(fpsStats.median);
   ctx.save();
   ctx.setLineDash([5, 5]);
-  ctx.strokeStyle = "rgba(61, 220, 151, 0.75)";
+  ctx.strokeStyle = "rgba(74, 222, 128, 0.72)";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(pad.left, medY);
@@ -123,7 +123,7 @@ export function drawPerformanceChart(canvas, result, options = {}) {
 
   // 1% low dashed line
   const lowY = yOf(fpsStats.onePercentLow);
-  ctx.strokeStyle = "rgba(255, 184, 77, 0.85)";
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.82)";
   ctx.beginPath();
   ctx.moveTo(pad.left, lowY);
   ctx.lineTo(cssWidth - pad.right, lowY);
@@ -132,13 +132,35 @@ export function drawPerformanceChart(canvas, result, options = {}) {
 
   // Highlight stutter spikes
   const stutterThreshold = Math.min(20, fpsStats.median * 0.55);
-  ctx.fillStyle = "#ff5c6c";
+  ctx.fillStyle = "#f87171";
   for (let i = 0; i < points.length; i++) {
     if (points[i].fps < stutterThreshold || points[i].ms >= 50) {
       ctx.beginPath();
-      ctx.arc(xOf(i), yOf(points[i].fps), 3.4, 0, Math.PI * 2);
+      ctx.arc(xOf(i), yOf(points[i].fps), 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // Hover crosshair & active dot
+  if (typeof options.hoverIndex === "number" && options.hoverIndex >= 0 && options.hoverIndex < points.length) {
+    const hx = xOf(options.hoverIndex);
+    const hy = yOf(points[options.hoverIndex].fps);
+    ctx.save();
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(hx, pad.top);
+    ctx.lineTo(hx, pad.top + plotH);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#60a5fa";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Legend
@@ -150,16 +172,18 @@ export function drawPerformanceChart(canvas, result, options = {}) {
     ctx.fillStyle = color;
     ctx.fillRect(lx, legendY - 8, 10, 3);
     lx += 14;
-    ctx.fillStyle = "#cdd9ee";
+    ctx.fillStyle = "#cbd5e1";
     ctx.fillText(label, lx, legendY - 3);
     lx += ctx.measureText(label).width + 16;
   };
-  drawLegend("#4f8cff", `FPS (${fpsStats.count} samples)`);
-  drawLegend("#3ddc97", `Median ${fpsStats.median.toFixed(1)}`);
-  drawLegend("#ffb84d", `1% Low ${fpsStats.onePercentLow.toFixed(1)}`);
+  drawLegend("#60a5fa", `FPS (${fpsStats.count} samples)`);
+  drawLegend("#4ade80", `Median ${fpsStats.median.toFixed(1)}`);
+  drawLegend("#fbbf24", `1% Low ${fpsStats.onePercentLow.toFixed(1)}`);
   if (fpsStats.stutterCount > 0) {
-    drawLegend("#ff5c6c", `Stutters (${fpsStats.stutterCount})`);
+    drawLegend("#f87171", `Stutters (${fpsStats.stutterCount})`);
   }
+
+  return { points, pad, plotW, plotH, cssWidth, cssHeight };
 }
 
 function roundRect(ctx, x, y, w, h, r) {

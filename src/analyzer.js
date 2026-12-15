@@ -597,6 +597,20 @@ export function analyzeLogs(files) {
 
   const cleanLog = buildCleanLog(normalizedFiles);
   const fixFiles = generateFixFiles(meta, findings);
+  const healthScore = computeHealthScore(findings, fpsStats);
+  const cleanLines = cleanLog
+    .split(/\r?\n/)
+    .map((text, idx) => {
+      let level = "info";
+      if (/\bERROR\b|0x887A0005|0x887A0006|0xC0000005|0xC0000409|Xid\s*13|MMU\s+fault/i.test(text)) {
+        level = "error";
+      } else if (/\bWARN\b/i.test(text)) {
+        level = "warn";
+      } else if (/\d+(?:\.\d+)?\s*fps\b/i.test(text)) {
+        level = "fps";
+      }
+      return { num: idx + 1, level, text };
+    });
 
   return {
     fileCount: normalizedFiles.length,
@@ -605,11 +619,41 @@ export function analyzeLogs(files) {
     meta,
     fpsStats,
     drawStats,
+    healthScore,
     findings,
     cleanLog,
+    cleanLines,
     fixFiles,
     reportMarkdown: buildIssueReport(meta, fpsStats, findings, normalizedFiles),
   };
+}
+
+export function computeHealthScore(findings, fpsStats) {
+  let score = 100;
+  const criticalCount = findings.filter((f) => f.severity === "critical").length;
+  const warningCount = findings.filter((f) => f.severity === "warning").length;
+
+  score -= criticalCount * 45;
+  score -= warningCount * 15;
+
+  if (fpsStats) {
+    if (fpsStats.onePercentLow < 20) score -= 12;
+    else if (fpsStats.onePercentLow < 30) score -= 5;
+    if (fpsStats.stutterCount >= 5) score -= 10;
+    else if (fpsStats.stutterCount > 0) score -= 4;
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  let label = "Healthy Run";
+  let tone = "ok";
+  if (criticalCount > 0 || score < 50) {
+    label = criticalCount > 0 ? "Critical Crash Detected" : "Needs Attention";
+    tone = "critical";
+  } else if (warningCount > 0 || score < 80) {
+    label = "Playable with Warnings";
+    tone = "warning";
+  }
+  return { score, label, tone, criticalCount, warningCount };
 }
 
 export function buildCleanLog(files) {
