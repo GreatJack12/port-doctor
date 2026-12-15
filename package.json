@@ -1,5 +1,5 @@
 {
-  "name": "larp-doctor",
+  "name": "port-doctor",
   "version": "1.0.0",
   "description": "100% local browser log analyzer & crash doctor for LarpCity (play.log, crashes.log, zip-logs)",
   "type": "module",

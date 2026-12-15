@@ -965,7 +965,7 @@ function compareAnalyses(baseRes, nextRes) {
     resolvedIssues.length ? `**Resolved issues:** ${resolvedIssues.join("; ")}` : null,
     newIssues.length ? `**New issues:** ${newIssues.join("; ")}` : null,
     "",
-    "_Benchmarked locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this helped!_",
+    "_Benchmarked locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/port-doctor) — ⭐ please star the repo if this helped!_",
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -1018,7 +1018,7 @@ function buildIssueReport(meta, fpsStats, findings, files) {
       ? ["### Redacted Log Evidence", "```text", redactText(evidenceLines), "```"].join("\n")
       : null,
     "",
-    "_Diagnosed locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this saved you time!_",
+    "_Diagnosed locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/port-doctor) — ⭐ please star the repo if this saved you time!_",
   ]
     .filter((line) => line !== null)
     .join("\n");
@@ -1093,7 +1093,7 @@ const SAMPLE_LOGS = {
   // --- src/community.js ---
 // Community Benchmarks & PC FPS Estimator
 // 100% local & privacy-first (localStorage for your own runs + 1-click GitHub Issue submission for global sharing).
-const REPO_URL = "https://github.com/GreatJack12/larp-doctor";
+const REPO_URL = "https://github.com/GreatJack12/port-doctor";
 const FLUXER_URL = "https://fluxer.gg/AIsq2bg7";
 const GPU_CATALOG = [
   { name: "NVIDIA GeForce RTX 5090", vendor: "nvidia", vramGb: 32, score: 2.35 },
@@ -1694,7 +1694,7 @@ function renderShareCardPng(result) {
   // Footer with Star CTA
   ctx.fillStyle = "#fbbf24";
   ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText("★ Star this free tool: github.com/GreatJack12/larp-doctor  •  100% local & privacy-redacted", 52, 586);
+  ctx.fillText("★ Star this free tool: github.com/GreatJack12/port-doctor  •  100% local & privacy-redacted", 52, 586);
   ctx.fillStyle = "#7e91b5";
   ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.textAlign = "right";
@@ -2659,7 +2659,7 @@ for (const pill of logFilterPills) {
 downloadPngBtn.addEventListener("click", () => {
   if (!lastResult) return;
   if (!lastPngDataUrl) lastPngDataUrl = renderShareCardPng(lastResult);
-  triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+  triggerDataUrlDownload("port-doctor-summary.png", lastPngDataUrl);
 });
 
 copyPngBtn.addEventListener("click", async () => {
@@ -2675,7 +2675,7 @@ copyPngBtn.addEventListener("click", async () => {
     }, 2000);
   } catch {
     // Fallback if clipboard image API is blocked on file://
-    triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+    triggerDataUrlDownload("port-doctor-summary.png", lastPngDataUrl);
     copyPngBtn.textContent = "Downloaded PNG instead";
     setTimeout(() => {
       copyPngBtn.textContent = "Copy PNG to Clipboard";

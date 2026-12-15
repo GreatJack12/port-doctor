@@ -868,7 +868,7 @@ export function compareAnalyses(baseRes, nextRes) {
     resolvedIssues.length ? `**Resolved issues:** ${resolvedIssues.join("; ")}` : null,
     newIssues.length ? `**New issues:** ${newIssues.join("; ")}` : null,
     "",
-    "_Benchmarked locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this helped!_",
+    "_Benchmarked locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/port-doctor) — ⭐ please star the repo if this helped!_",
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -922,7 +922,7 @@ export function buildIssueReport(meta, fpsStats, findings, files) {
       ? ["### Redacted Log Evidence", "```text", redactText(evidenceLines), "```"].join("\n")
       : null,
     "",
-    "_Diagnosed locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this saved you time!_",
+    "_Diagnosed locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/port-doctor) — ⭐ please star the repo if this saved you time!_",
   ]
     .filter((line) => line !== null)
     .join("\n");

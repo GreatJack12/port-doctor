@@ -200,7 +200,7 @@ test("estimates PC FPS across GPU/CPU/RT/resolution and includes star-the-repo C
   assert.ok(base.median > rtOn.median);
   assert.ok(base.lowRange < base.median && base.highRange > base.median);
   assert.match(base.shareText, /star the repo/i);
-  assert.match(base.shareText, /GreatJack12\/larp-doctor/);
+  assert.match(base.shareText, /GreatJack12\/port-doctor/);
 });
 
 test("compares analyzed log against community benchmarks and includes star CTA in all shared outputs", () => {
@@ -214,7 +214,7 @@ test("compares analyzed log against community benchmarks and includes star CTA i
   assert.ok(cmp.percentile > 0);
 
   const submitUrl = buildCommunitySubmitUrl(entry);
-  assert.match(submitUrl, /GreatJack12\/larp-doctor\/issues\/new/);
+  assert.match(submitUrl, /GreatJack12\/port-doctor\/issues\/new/);
 
   const fluxerText = buildFluxerShareText(res);
   assert.match(fluxerText, /star the repo/i);

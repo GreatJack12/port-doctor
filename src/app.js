@@ -964,7 +964,7 @@ for (const pill of logFilterPills) {
 downloadPngBtn.addEventListener("click", () => {
   if (!lastResult) return;
   if (!lastPngDataUrl) lastPngDataUrl = renderShareCardPng(lastResult);
-  triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+  triggerDataUrlDownload("port-doctor-summary.png", lastPngDataUrl);
 });
 
 copyPngBtn.addEventListener("click", async () => {
@@ -980,7 +980,7 @@ copyPngBtn.addEventListener("click", async () => {
     }, 2000);
   } catch {
     // Fallback if clipboard image API is blocked on file://
-    triggerDataUrlDownload("larp-doctor-summary.png", lastPngDataUrl);
+    triggerDataUrlDownload("port-doctor-summary.png", lastPngDataUrl);
     copyPngBtn.textContent = "Downloaded PNG instead";
     setTimeout(() => {
       copyPngBtn.textContent = "Copy PNG to Clipboard";

@@ -335,7 +335,7 @@ export function renderShareCardPng(result) {
   // Footer with Star CTA
   ctx.fillStyle = "#fbbf24";
   ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText("★ Star this free tool: github.com/GreatJack12/larp-doctor  •  100% local & privacy-redacted", 52, 586);
+  ctx.fillText("★ Star this free tool: github.com/GreatJack12/port-doctor  •  100% local & privacy-redacted", 52, 586);
   ctx.fillStyle = "#7e91b5";
   ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.textAlign = "right";

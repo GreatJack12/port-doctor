@@ -1,7 +1,7 @@
 // Community Benchmarks & PC FPS Estimator
 // 100% local & privacy-first (localStorage for your own runs + 1-click GitHub Issue submission for global sharing).
 
-export const REPO_URL = "https://github.com/GreatJack12/larp-doctor";
+export const REPO_URL = "https://github.com/GreatJack12/port-doctor";
 export const FLUXER_URL = "https://fluxer.gg/AIsq2bg7";
 
 export const GPU_CATALOG = [

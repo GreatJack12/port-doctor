@@ -1,4 +1,6 @@
-# LarpCity Log & Crash Doctor
+# LarpCity Log & Crash Doctor (`port-doctor`)
+
+**Live Web App:** https://greatjack12.github.io/port-doctor/
 
 A **100% local, zero-install browser tool** that diagnoses [LarpCity](https://github.com/larpcity/larp) crashes, GPU hangs, shader-cache issues, and streaming-budget stalls from `play.log`, `crashes.log`, `options.ini`, or full `bin\larp.exe zip-logs` `.zip` archives.
 
