@@ -82,6 +82,35 @@
             <span id="fileMeta" class="muted"></span>
           </div>
           <div id="summaryGrid" class="summary-grid"></div>
+          <div class="export-bar">
+            <button id="downloadPngBtn" class="btn btn-primary btn-sm" type="button">Download Shareable PNG Card</button>
+            <button id="downloadCleanLogBtn" class="btn btn-ghost btn-sm" type="button">Download Clean Redacted Log</button>
+            <button id="downloadIniBtn" class="btn btn-ghost btn-sm" type="button">Download Custom options.ini</button>
+            <button id="downloadScriptBtn" class="btn btn-ghost btn-sm" type="button">Download Fix Script</button>
+          </div>
+          <details class="fix-preview-box">
+            <summary>Preview generated options.ini &amp; fix script</summary>
+            <div class="fix-preview-grid">
+              <div>
+                <div class="stat-label" id="iniPreviewLabel">options.ini</div>
+                <pre id="iniPreview" class="code-block"></pre>
+              </div>
+              <div>
+                <div class="stat-label" id="scriptPreviewLabel">fix-larp.ps1</div>
+                <pre id="scriptPreview" class="code-block"></pre>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2>Performance Timeline &amp; 1% Lows</h2>
+            <div id="perfBadges" class="severity-counts"></div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="perfChart" height="240" aria-label="FPS performance timeline chart"></canvas>
+          </div>
         </div>
 
         <div class="card">
@@ -102,6 +131,41 @@
             Ready to paste into <a href="https://github.com/larpcity/larp/issues/6615" target="_blank" rel="noopener noreferrer">larpcity/larp#6615</a>.
           </p>
           <pre id="reportOutput" class="code-block"></pre>
+        </div>
+      </section>
+
+      <section class="card compare-card">
+        <div class="section-header">
+          <div>
+            <h2>Before vs. After Benchmark Diff (A/B Compare)</h2>
+            <p class="muted compare-sub">
+              Compare two <code>play.log</code> runs (e.g. before/after an update, <code>series-s</code> vs <code>series-x</code>, or changing <code>stream_budget</code> / DLSS).
+            </p>
+          </div>
+          <button id="sampleCompareBtn" class="btn btn-ghost btn-sm" type="button">Try Sample A/B Diff</button>
+        </div>
+
+        <div class="compare-inputs">
+          <label class="compare-slot">
+            <span class="stat-label">Baseline Log (Before)</span>
+            <input id="compareFileA" type="file" accept=".log,.txt,.ini,.err,.zip" />
+            <span id="compareNameA" class="muted">No file selected</span>
+          </label>
+          <label class="compare-slot">
+            <span class="stat-label">New Log (After)</span>
+            <input id="compareFileB" type="file" accept=".log,.txt,.ini,.err,.zip" />
+            <span id="compareNameB" class="muted">No file selected</span>
+          </label>
+        </div>
+
+        <div id="compareOutput" class="compare-output hidden">
+          <div id="compareGrid" class="summary-grid"></div>
+          <div id="compareNotes" class="compare-notes"></div>
+          <div class="section-header compare-md-head">
+            <span class="muted">Markdown Benchmark Table (Discord / Reddit / GitHub)</span>
+            <button id="copyCompareBtn" class="btn btn-primary btn-sm" type="button">Copy Benchmark Table</button>
+          </div>
+          <pre id="compareMarkdown" class="code-block"></pre>
         </div>
       </section>
     </main>

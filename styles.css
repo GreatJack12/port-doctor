@@ -440,6 +440,96 @@ h2 {
   margin: 0 0 8px;
 }
 
+.export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.fix-preview-box {
+  margin-top: 12px;
+}
+
+.fix-preview-box summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.fix-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+#perfChart {
+  display: block;
+  width: 100%;
+}
+
+.compare-sub {
+  margin: 4px 0 0;
+}
+
+.compare-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.compare-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed #35496e;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.compare-slot input[type="file"] {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.compare-output {
+  margin-top: 16px;
+}
+
+.compare-notes {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compare-md-head {
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+.delta-pos {
+  color: var(--ok);
+}
+
+.delta-neg {
+  color: var(--critical);
+}
+
 .footer {
   padding: 10px 20px 36px;
   text-align: center;

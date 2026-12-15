@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { analyzeLogs, redactText } from "../src/analyzer.js";
+import { analyzeLogs, compareAnalyses, redactText } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
@@ -113,6 +113,48 @@ test("handles ANSI-colored real play.log (RTX 4060 vram_mb, Win11 build 26300, b
   assert.equal(res.findings.length, 1);
   assert.equal(res.findings[0].id, "no-known-crash");
   assert.doesNotMatch(res.reportMarkdown, /\x1b\[/);
+});
+
+test("computes 1% lows, stutter spikes, draw stats, and parses >200 FPS samples", () => {
+  const lines = [];
+  for (let i = 0; i < 250; i++) {
+    const fps = i < 3 ? 12.0 : 60.0;
+    const ms = i < 3 ? 83.3 : 16.7;
+    lines.push(`INFO larp_gpu: ${fps.toFixed(1)} fps ${ms.toFixed(1)} ms 4200 draws/frame`);
+  }
+  const res = analyzeLogs([{ name: "play.log", text: lines.join("\n") }]);
+  assert.equal(res.fpsStats.count, 250);
+  assert.equal(res.meta.timeline.length, 250);
+  assert.equal(res.fpsStats.median, 60);
+  assert.equal(res.fpsStats.onePercentLow, 12);
+  assert.equal(res.fpsStats.stutterCount, 3);
+  assert.equal(res.drawStats.median, 4200);
+});
+
+test("compares Before vs. After logs and computes FPS deltas, settings diff, and resolved issues", () => {
+  const before = analyzeLogs([{ name: "before.log", text: SAMPLE_LOGS.nvidiaHeap.text }]);
+  const after = analyzeLogs([{ name: "after.log", text: SAMPLE_LOGS.nvidiaFixed.text }]);
+  const diff = compareAnalyses(before, after);
+
+  assert.ok(diff.metrics.medianFps.delta > 15);
+  assert.ok(diff.metrics.onePercentLow.delta > 20);
+  assert.ok(diff.settingsDiff.some((s) => s.label === "NVIDIA Shader Heap (MiB)" && s.before === "512" && s.after === "1024"));
+  assert.ok(diff.resolvedIssues.some((t) => /0x887A0005/.test(t)));
+  assert.match(diff.markdown, /\| Median FPS \|/);
+});
+
+test("generates tailored options.ini, PowerShell/Linux fix scripts, and clean redacted log", () => {
+  const winRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaHeap.text }]);
+  assert.equal(winRes.fixFiles.optionsIniName, "options.ini");
+  assert.match(winRes.fixFiles.optionsIni, /stream_budget = 2500/);
+  assert.equal(winRes.fixFiles.scriptName, "fix-larp.ps1");
+  assert.match(winRes.fixFiles.scriptContent, /nv-profile --mb 1024/);
+  assert.doesNotMatch(winRes.cleanLog, /AlexGamer/);
+  assert.match(winRes.cleanLog, /<redacted>/);
+
+  const linuxRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.streamLinux.text }]);
+  assert.equal(linuxRes.fixFiles.scriptName, "fix-larp.env");
+  assert.match(linuxRes.fixFiles.scriptContent, /LARP_TITLE_TEXTURES_IN_HEAPS=1/);
 });
 
 test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {

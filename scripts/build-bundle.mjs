@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
-const sources = ["src/zip.js", "src/analyzer.js", "src/samples.js", "src/app.js"];
+const sources = ["src/zip.js", "src/analyzer.js", "src/samples.js", "src/visuals.js", "src/app.js"];
 
 function stripModuleSyntax(code) {
   return code

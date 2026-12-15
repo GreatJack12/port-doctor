@@ -6,8 +6,11 @@ A **100% local, zero-install browser tool** that diagnoses [LarpCity](https://gi
 
 When LarpCity crashes with an exit code like `-2005270523` (`0x887A0005`) or `-1073741819` (`0xC0000005`), the answer is usually buried across hundreds of lines in `play.log` and `crashes.log`. **LarpCity Log & Crash Doctor** scans your logs locally in your browser and gives you:
 
-- **Instant session summary** — build version, GPU & VRAM, driver, OS/Proton, console profile, `stream_budget`, NVIDIA shader heap, resolution, upscaler/frame-gen, and FPS stats.
-- **Plain-English crash diagnoses & copy-paste fixes** grounded in LarpCity's official `docs/troubleshooting-and-crashes.md`:
+- **Interactive FPS Timeline & 1% Lows** — parses every FPS, frame-time, and draw-call sample across full `play.log` files (no sample cap), computes **median, average, and 1% low FPS**, and plots stutter spikes on an interactive chart.
+- **Before vs. After Benchmark Diff (A/B Compare)** — drop two `play.log` files (e.g., before/after an update, `series-s` vs `series-x`, or changing `stream_budget`/DLSS) for exact FPS/1%-low/draw-call deltas, settings diff, resolved crashes, and a copy-paste Markdown benchmark table.
+- **1-Click Privacy-Safe Exports** — download a **shareable 1200×630 PNG summary card** for Discord/Reddit, or download a **clean redacted `.log`** with ANSI escape codes stripped and Windows/Linux usernames replaced with `<redacted>`.
+- **1-Click Custom Fix Pack** — generates a tailored `options.ini` and `fix-larp.ps1` (or Linux `fix-larp.env`) matched to your detected GPU, VRAM, and crash signatures.
+- **Instant session summary & plain-English crash diagnoses** grounded in LarpCity's official `docs/troubleshooting-and-crashes.md`:
   - `0x887A0005` / `-2005270523` (`DXGI_ERROR_DEVICE_REMOVED`) & NVIDIA 512 MiB shader heap fixes (`nv-profile --mb 2048` / `1024`)
   - `0x887A0006` / `-2005270522` (`DXGI_ERROR_DEVICE_HUNG`) & `LARP_D3D12_DRED=1` guidance
   - AMD `amdxc64.dll` `0xC0000005` compiler crashes (including `cad3ecfdcdcf2a7d` and mandatory `Larp\cache` cleanup)
