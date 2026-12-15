@@ -344,3 +344,117 @@ export function renderShareCardPng(result) {
 
   return canvas.toDataURL("image/png");
 }
+
+export function drawComparisonChart(canvas, resA, resB) {
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = canvas.clientWidth || 860;
+  const cssH = 270;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  ctx.fillStyle = "#1e1f22";
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const ptsA = resA?.fpsStats?.points || [];
+  const ptsB = resB?.fpsStats?.points || [];
+  if (ptsA.length === 0 && ptsB.length === 0) {
+    ctx.fillStyle = "#949ba4";
+    ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillText("No FPS samples found in either log to plot.", cssW / 2, cssH / 2);
+    return;
+  }
+
+  const pad = { top: 24, right: 24, bottom: 32, left: 48 };
+  const plotW = cssW - pad.left - pad.right;
+  const plotH = cssH - pad.top - pad.bottom;
+
+  const allFps = [...ptsA.map((p) => p.fps), ...ptsB.map((p) => p.fps)];
+  const maxFps = Math.max(60, Math.ceil(Math.max(...allFps) / 10) * 10 + 10);
+  const minFps = 0;
+
+  const yFor = (fps) =>
+    pad.top + plotH - ((fps - minFps) / Math.max(1, maxFps - minFps)) * plotH;
+
+  // Horizontal grid lines
+  ctx.strokeStyle = "rgba(148, 155, 164, 0.14)";
+  ctx.lineWidth = 1;
+  ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.fillStyle = "#949ba4";
+  ctx.textAlign = "right";
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const val = Math.round((maxFps / ticks) * i);
+    const y = yFor(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(cssW - pad.right, y);
+    ctx.stroke();
+    ctx.fillText(`${val}`, pad.left - 8, y + 4);
+  }
+
+  function plotSeries(pts, strokeColor, fillTop, medianVal) {
+    if (!pts.length) return;
+    const xFor = (idx) =>
+      pad.left + (pts.length === 1 ? plotW / 2 : (idx / (pts.length - 1)) * plotW);
+
+    // Soft area fill
+    const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+    grad.addColorStop(0, fillTop);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = xFor(i);
+      const y = yFor(p.fps);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.lineTo(xFor(pts.length - 1), pad.top + plotH);
+    ctx.lineTo(xFor(0), pad.top + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Dashed median reference line
+    if (medianVal > 0) {
+      const my = yFor(medianVal);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = strokeColor;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, my);
+      ctx.lineTo(cssW - pad.right, my);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp series stroke
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = xFor(i);
+      const y = yFor(p.fps);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+
+  plotSeries(ptsA, "#f23f43", "rgba(242, 63, 67, 0.16)", resA?.fpsStats?.median || 0);
+  plotSeries(ptsB, "#23a55a", "rgba(35, 165, 90, 0.22)", resB?.fpsStats?.median || 0);
+
+  // X-axis caption
+  ctx.fillStyle = "#949ba4";
+  ctx.font = '500 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = "left";
+  ctx.fillText("Run Start (0%)", pad.left, cssH - 9);
+  ctx.textAlign = "right";
+  ctx.fillText("Run End (100%)", cssW - pad.right, cssH - 9);
+}

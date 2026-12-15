@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
     <div class="discord-app">
@@ -370,15 +370,33 @@
                       </div>
                     </div>
                     <div class="verdict-actions">
-                      <a
-                        id="quickCommunitySubmitBtn"
-                        class="btn btn-community btn-sm"
-                        href="https://github.com/GreatJack12/port-doctor/issues/new"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        🌐 Submit to Community Logs ↗
-                      </a>
+                      <div class="build-tag-box">
+                        <input
+                          id="buildNameInput"
+                          class="build-input"
+                          type="text"
+                          list="buildNameSuggestions"
+                          placeholder="Pick PortWatch build (e.g. LarpCity, vodka, larp-amd)"
+                          aria-label="Build or fork name"
+                        />
+                        <datalist id="buildNameSuggestions">
+                          <option value="LarpCity"></option>
+                          <option value="vodka"></option>
+                          <option value="larp-amd"></option>
+                          <option value="VIctory-xmem"></option>
+                          <option value="MiniXS"></option>
+                          <option value="ReVive"></option>
+                        </datalist>
+                        <a
+                          id="quickCommunitySubmitBtn"
+                          class="btn btn-community btn-sm"
+                          href="https://github.com/GreatJack12/port-doctor/issues/new"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          🌐 Submit to Community Logs ↗
+                        </a>
+                      </div>
                       <button id="quickShareBtn" class="btn btn-primary btn-sm" type="button">
                         Share PNG Card
                       </button>
@@ -423,6 +441,21 @@
                       <div id="severityCounts" class="severity-counts"></div>
                     </div>
                     <div id="findingsList" class="findings-list"></div>
+                  </div>
+
+                  <div class="card" id="bugFinderCard">
+                    <div class="section-header">
+                      <div>
+                        <div class="comm-title-row">
+                          <h3>🐛 Build Bug Finder &amp; 1-Click Submitter</h3>
+                          <span id="bugFinderCount" class="sev-badge info">0 bugs detected</span>
+                        </div>
+                        <p class="muted section-sub">
+                          Automatically extracts panics, crashes, asserts, and unhandled <code>ERROR</code> signatures from this build with redacted context ready to submit.
+                        </p>
+                      </div>
+                    </div>
+                    <div id="bugFinderList" class="bug-finder-list"></div>
                   </div>
 
                   <div class="card">
@@ -559,9 +592,9 @@
               <div class="card">
                 <div class="section-header">
                   <div>
-                    <h2>LarpCity PC FPS Estimator</h2>
+                    <h2>PortWatch-Calibrated PC FPS Estimator</h2>
                     <p class="muted section-sub">
-                      Pick your GPU, CPU, RAM, OS, and settings to estimate FPS &amp; get recommended LarpCity launch flags.
+                      Calibrated from real <a href="https://portwatch-vi.xyz/fps/" target="_blank" rel="noopener noreferrer">PortWatch Lab</a> reports (1440p upscaled to 4K, no frame gen). Compare builds &amp; get recommended launch flags.
                     </p>
                   </div>
                   <div class="btn-group">
@@ -575,6 +608,10 @@
                 </div>
 
                 <div class="estimator-form">
+                  <label class="form-field">
+                    <span class="stat-label">Build / Fork</span>
+                    <select id="estBuild" class="select-input"></select>
+                  </label>
                   <label class="form-field">
                     <span class="stat-label">GPU</span>
                     <select id="estGpu" class="select-input"></select>
@@ -612,8 +649,8 @@
                   <label class="form-field">
                     <span class="stat-label">Resolution</span>
                     <select id="estRes" class="select-input">
-                      <option value="1080p" selected>1080p (Upscaled)</option>
-                      <option value="1440p">1440p (Upscaled)</option>
+                      <option value="1080p">1080p (Upscaled)</option>
+                      <option value="1440p" selected>1440p (PortWatch Lab Standard)</option>
                       <option value="4k">4K (Upscaled)</option>
                     </select>
                   </label>
@@ -629,13 +666,22 @@
                 <div id="estResults" class="est-results">
                   <div class="est-hero">
                     <div>
-                      <div class="stat-label">Estimated Median FPS</div>
-                      <div class="est-big-fps"><span id="estMedianNum">56</span> <small>fps</small></div>
-                      <div id="estRangeText" class="muted">Likely range: 48–64 fps</div>
+                      <div class="stat-label">Estimated Median FPS (No Frame Gen)</div>
+                      <div class="est-big-fps"><span id="estMedianNum">20</span> <small>fps</small></div>
+                      <div id="estRangeText" class="muted">Likely range: 16–25 fps</div>
                     </div>
-                    <span id="estVerdictBadge" class="sev-badge ok">Smooth 60+ FPS</span>
+                    <span id="estVerdictBadge" class="sev-badge info">Playable</span>
                   </div>
                   <div id="estKpiGrid" class="kpi-grid"></div>
+                  <div class="est-builds-section">
+                    <div class="section-header">
+                      <div>
+                        <h3>How Top PortWatch Builds Run on Your PC</h3>
+                        <p class="muted section-sub">Click any build card to select it above and update your shareable estimate.</p>
+                      </div>
+                    </div>
+                    <div id="estBuildsGrid" class="est-builds-grid"></div>
+                  </div>
                   <div class="section-header compare-md-head">
                     <span class="muted">Shareable Estimate Text (includes ⭐ repo link)</span>
                     <button id="copyEstTextBtn" class="btn btn-primary btn-sm" type="button">
@@ -672,15 +718,27 @@
                 </div>
               </div>
 
+              <div id="bestBuildsCard" class="card hidden">
+                <div class="section-header">
+                  <div>
+                    <h3>🏆 Best Builds Leaderboard</h3>
+                    <p class="muted section-sub">
+                      Ranked from real submitted runs by stability (lowest crash rate) and average median FPS.
+                    </p>
+                  </div>
+                </div>
+                <div id="bestBuildsGrid" class="builds-grid"></div>
+              </div>
+
               <div class="card">
                 <div class="section-header">
                   <div>
                     <div class="comm-title-row">
-                      <h2>Live Community Logs &amp; Benchmarks</h2>
+                      <h2>Real Community Build Logs</h2>
                       <span id="communityLiveBadge" class="sev-badge info">Syncing GitHub feed...</span>
                     </div>
                     <p class="muted section-sub">
-                      Live runs submitted by players via GitHub Issues appear here automatically for everyone, merged with your own local runs.
+                      100% real player-submitted runs (no fake seed data). Tag your build/fork name when uploading so everyone can find which build runs best.
                     </p>
                   </div>
                   <div class="btn-group">
@@ -698,10 +756,10 @@
                     id="communitySearchInput"
                     class="search-input"
                     type="search"
-                    placeholder="Filter by GPU, OS, @user, profile (e.g. 4060, Linux, crash)..."
+                    placeholder="Filter by build/fork name, GPU, OS, @user (e.g. main, 4060, Linux, crash)..."
                   />
                   <div class="filter-pills" id="communityFilterPills">
-                    <button class="filter-pill active" type="button" data-cfilter="all">All</button>
+                    <button class="filter-pill active" type="button" data-cfilter="all">All Real</button>
                     <button class="filter-pill" type="button" data-cfilter="live">Live GitHub</button>
                     <button class="filter-pill" type="button" data-cfilter="local">Your Local</button>
                     <button class="filter-pill" type="button" data-cfilter="crash">Crashes</button>
@@ -712,6 +770,7 @@
                   <table class="bench-table">
                     <thead>
                       <tr>
+                        <th>Build / Fork</th>
                         <th>GPU</th>
                         <th>FPS Performance</th>
                         <th>1% Low</th>
@@ -755,7 +814,25 @@
                 </div>
 
                 <div id="compareOutput" class="compare-output hidden">
-                  <div id="compareGrid" class="kpi-grid"></div>
+                  <div class="compare-chart-panel">
+                    <div class="section-header">
+                      <div>
+                        <h3>Before vs. After FPS Overlay Graph</h3>
+                        <p class="muted section-sub">
+                          Visual comparison of frame rate progression, medians, and stutter dips across both runs.
+                        </p>
+                      </div>
+                      <div class="chart-legend">
+                        <span class="legend-item"><i class="swatch swatch-before"></i>Before (Baseline)</span>
+                        <span class="legend-item"><i class="swatch swatch-after"></i>After (New Run)</span>
+                      </div>
+                    </div>
+                    <div class="chart-wrap">
+                      <canvas id="compareChart" width="900" height="270" aria-label="Before vs After FPS comparison chart"></canvas>
+                    </div>
+                  </div>
+
+                  <div id="compareGrid" class="compare-metrics-grid"></div>
                   <div id="compareNotes" class="compare-notes"></div>
                   <div class="section-header compare-md-head">
                     <span class="muted">Markdown Benchmark Table (Discord / Fluxer / GitHub)</span>
@@ -785,7 +862,7 @@
       </div>
     </div>
 
-    <script defer src="./app.js?v=3"></script>
+    <script defer src="./app.js?v=5"></script>
     <script>
       // Lightweight UI sync bridge between Discord rail/channels and app.js mode/subtab buttons
       (function () {

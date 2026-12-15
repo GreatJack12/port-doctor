@@ -602,7 +602,7 @@ export function analyzeLogs(files) {
     .split(/\r?\n/)
     .map((text, idx) => {
       let level = "info";
-      if (/\bERROR\b|0x887A0005|0x887A0006|0xC0000005|0xC0000409|Xid\s*13|MMU\s+fault/i.test(text)) {
+      if (/\bERROR\b|panicked at|assertion.*failed|FATAL|0x887A0005|0x887A0006|0xC0000005|0xC0000409|SIGSEGV|Xid\s*13|MMU\s+fault/i.test(text)) {
         level = "error";
       } else if (/\bWARN\b/i.test(text)) {
         level = "warn";
@@ -611,6 +611,8 @@ export function analyzeLogs(files) {
       }
       return { num: idx + 1, level, text };
     });
+
+  const bugCandidates = extractBugCandidates(cleanLines);
 
   return {
     fileCount: normalizedFiles.length,
@@ -621,11 +623,85 @@ export function analyzeLogs(files) {
     drawStats,
     healthScore,
     findings,
+    bugCandidates,
     cleanLog,
     cleanLines,
     fixFiles,
     reportMarkdown: buildIssueReport(meta, fpsStats, findings, normalizedFiles),
   };
+}
+
+export function extractBugCandidates(cleanLines) {
+  if (!Array.isArray(cleanLines) || cleanLines.length === 0) return [];
+  const BENIGN_NOISE =
+    /SDL3\.dll.*(?:126|not found)|WINMM\.dll|WARN\s+larp_gpu::regions/i;
+
+  const grouped = new Map();
+
+  for (let i = 0; i < cleanLines.length; i++) {
+    const lineObj = cleanLines[i];
+    const text = (lineObj.text || "").trim();
+    if (!text || text.startsWith("=====") || BENIGN_NOISE.test(text)) continue;
+
+    let category = null;
+    let severity = "warning";
+    if (/panicked at|assertion.*failed|unreachable code|stack backtrace/i.test(text)) {
+      category = "Panic / Assert";
+      severity = "critical";
+    } else if (/0x887A0005|0x887A0006|0xC0000005|0xC0000409|SIGSEGV|SIGABRT|ACCESS_VIOLATION|Unhandled exception|Xid\s*13|MMU\s+fault|\bFATAL\b/i.test(text)) {
+      category = "Crash / Fault";
+      severity = "critical";
+    } else if (/\bERROR\b.*(?:shader|pipeline|d3d12|dxgi|vulkan|vk_|gpu|device|swap.?chain|heap|vram)/i.test(text)) {
+      category = "GPU / Shader Error";
+      severity = "critical";
+    } else if (/\bERROR\b|failed to (?:load|mount|compile|create|allocate|open)|out of memory|\bOOM\b/i.test(text)) {
+      category = "Runtime Error";
+      severity = "warning";
+    }
+
+    if (!category) continue;
+
+    // Normalize signature by removing leading timestamps & volatile hex/numbers
+    const cleanedMsg = text
+      .replace(/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\s*/i, "")
+      .replace(/^\[\d+[:.\d]*\]\s*/, "")
+      .trim();
+    const sigKey = cleanedMsg
+      .replace(/0x[0-9a-f]+/gi, "0xHEX")
+      .replace(/\b\d+(?:\.\d+)?\b/g, "N")
+      .slice(0, 110)
+      .toLowerCase();
+
+    if (grouped.has(sigKey)) {
+      grouped.get(sigKey).count += 1;
+    } else {
+      const start = Math.max(0, i - 2);
+      const end = Math.min(cleanLines.length, i + 4);
+      const context = cleanLines
+        .slice(start, end)
+        .map((l) => `L${l.num}: ${l.text}`)
+        .join("\n");
+      const title =
+        cleanedMsg.length > 96 ? `${cleanedMsg.slice(0, 93)}...` : cleanedMsg;
+      grouped.set(sigKey, {
+        id: `bug-${grouped.size + 1}`,
+        category,
+        severity,
+        title,
+        line: lineObj.num,
+        count: 1,
+        sampleLine: cleanedMsg,
+        context,
+      });
+    }
+  }
+
+  return Array.from(grouped.values())
+    .sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === "critical" ? -1 : 1;
+      return b.count - a.count;
+    })
+    .slice(0, 12);
 }
 
 export function computeHealthScore(findings, fpsStats) {

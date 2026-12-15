@@ -2,20 +2,25 @@ import { analyzeLogs, compareAnalyses } from "./analyzer.js";
 import { extractTextFilesFromZip } from "./zip.js";
 import { SAMPLE_LOGS } from "./samples.js";
 import {
+  BUILD_CATALOG,
   CPU_CATALOG,
   FLUXER_URL,
   GPU_CATALOG,
-  SEED_BENCHMARKS,
+  PORTWATCH_BUILDS,
+  buildBugIssueUrl,
+  buildBugMarkdown,
   buildCommunityEntryFromResult,
   buildCommunitySubmitUrl,
   buildFluxerShareText,
   compareAgainstCommunity,
   estimateFps,
   fetchLiveCommunityRuns,
+  findBuildEntry,
   findCpuEntry,
   findGpuEntry,
+  summarizeBuilds,
 } from "./community.js";
-import { drawPerformanceChart, renderShareCardPng } from "./visuals.js";
+import { drawComparisonChart, drawPerformanceChart, renderShareCardPng } from "./visuals.js";
 
 // Mode & header controls
 const modeDiagnoseBtn = document.getElementById("modeDiagnoseBtn");
@@ -47,6 +52,8 @@ const verdictTitle = document.getElementById("verdictTitle");
 const verdictSub = document.getElementById("verdictSub");
 const kpiGrid = document.getElementById("kpiGrid");
 const summaryGrid = document.getElementById("summaryGrid");
+const buildNameInput = document.getElementById("buildNameInput");
+const buildNameSuggestions = document.getElementById("buildNameSuggestions");
 const quickCommunitySubmitBtn = document.getElementById("quickCommunitySubmitBtn");
 const quickShareBtn = document.getElementById("quickShareBtn");
 const quickFluxerBtn = document.getElementById("quickFluxerBtn");
@@ -66,6 +73,8 @@ const tabLogCount = document.getElementById("tabLogCount");
 // Diagnoses & Fix Pack
 const severityCounts = document.getElementById("severityCounts");
 const findingsList = document.getElementById("findingsList");
+const bugFinderCount = document.getElementById("bugFinderCount");
+const bugFinderList = document.getElementById("bugFinderList");
 const downloadIniBtn = document.getElementById("downloadIniBtn");
 const downloadScriptBtn = document.getElementById("downloadScriptBtn");
 const iniPreviewLabel = document.getElementById("iniPreviewLabel");
@@ -80,7 +89,7 @@ const chartTooltip = document.getElementById("chartTooltip");
 
 // Log Explorer
 const logSearchInput = document.getElementById("logSearchInput");
-const logFilterPills = Array.from(document.querySelectorAll(".filter-pill"));
+const logFilterPills = Array.from(document.querySelectorAll("[data-filter]"));
 const explorerCount = document.getElementById("explorerCount");
 const logViewer = document.getElementById("logViewer");
 const downloadCleanLogBtn = document.getElementById("downloadCleanLogBtn");
@@ -94,6 +103,7 @@ const reportOutput = document.getElementById("reportOutput");
 const copyReportBtn = document.getElementById("copyReportBtn");
 
 // FPS Estimator
+const estBuild = document.getElementById("estBuild");
 const estGpu = document.getElementById("estGpu");
 const estCpu = document.getElementById("estCpu");
 const estRam = document.getElementById("estRam");
@@ -105,12 +115,15 @@ const estMedianNum = document.getElementById("estMedianNum");
 const estRangeText = document.getElementById("estRangeText");
 const estVerdictBadge = document.getElementById("estVerdictBadge");
 const estKpiGrid = document.getElementById("estKpiGrid");
+const estBuildsGrid = document.getElementById("estBuildsGrid");
 const estShareText = document.getElementById("estShareText");
 const copyEstTextBtn = document.getElementById("copyEstTextBtn");
 const copyEstLinkBtn = document.getElementById("copyEstLinkBtn");
 const shareEstFluxerBtn = document.getElementById("shareEstFluxerBtn");
 
 // Community Board
+const bestBuildsCard = document.getElementById("bestBuildsCard");
+const bestBuildsGrid = document.getElementById("bestBuildsGrid");
 const communityCompareBanner = document.getElementById("communityCompareBanner");
 const communityCompareText = document.getElementById("communityCompareText");
 const submitCommunityBtn = document.getElementById("submitCommunityBtn");
@@ -133,6 +146,7 @@ const compareNameA = document.getElementById("compareNameA");
 const compareNameB = document.getElementById("compareNameB");
 const sampleCompareBtn = document.getElementById("sampleCompareBtn");
 const compareOutput = document.getElementById("compareOutput");
+const compareChart = document.getElementById("compareChart");
 const compareGrid = document.getElementById("compareGrid");
 const compareNotes = document.getElementById("compareNotes");
 const compareMarkdown = document.getElementById("compareMarkdown");
@@ -223,8 +237,25 @@ function saveLocalCommunityRun(entry) {
   }
 }
 
+function getCurrentBuildName() {
+  const typed = (buildNameInput?.value || "").trim();
+  if (typed) return typed;
+  if (lastResult?.meta?.build) return lastResult.meta.build;
+  return "Unspecified Build";
+}
+
+function syncBuildSubmitLinks() {
+  if (!lastResult) return;
+  const buildName = getCurrentBuildName();
+  const entry = buildCommunityEntryFromResult(lastResult, buildName);
+  const url = buildCommunitySubmitUrl(entry);
+  if (quickCommunitySubmitBtn) quickCommunitySubmitBtn.href = url;
+  if (submitCommunityBtn) submitCommunityBtn.href = url;
+  renderBugFinder(lastResult);
+}
+
 function getAllCommunityRuns() {
-  return [...loadLocalCommunityRuns(), ...liveCommunityRuns, ...SEED_BENCHMARKS];
+  return [...loadLocalCommunityRuns(), ...liveCommunityRuns];
 }
 
 async function refreshLiveCommunityFeed() {
@@ -236,11 +267,11 @@ async function refreshLiveCommunityFeed() {
     communityLiveBadge.className = "sev-badge ok";
     communityLiveBadge.textContent =
       liveCommunityRuns.length > 0
-        ? `Live GitHub Feed • ${liveCommunityRuns.length} player run(s)`
-        : "Live GitHub Feed • Ready for first submission";
+        ? `Live GitHub Feed • ${liveCommunityRuns.length} real run(s)`
+        : "Live GitHub Feed • 0 submissions yet";
   } catch {
     communityLiveBadge.className = "sev-badge warning";
-    communityLiveBadge.textContent = "Offline / Cached Baseline";
+    communityLiveBadge.textContent = "Offline / Local Only";
   }
   renderCommunityBoard();
 }
@@ -253,6 +284,116 @@ function gpuBrandTag(gpuName) {
   return [null, ""];
 }
 
+function renderBestBuilds(runs) {
+  if (!bestBuildsCard || !bestBuildsGrid) return;
+  const summary = summarizeBuilds(runs);
+  if (summary.length === 0) {
+    bestBuildsCard.classList.add("hidden");
+    return;
+  }
+  bestBuildsCard.classList.remove("hidden");
+  bestBuildsGrid.innerHTML = "";
+
+  summary.slice(0, 6).forEach((b, idx) => {
+    const card = document.createElement("div");
+    card.className = `build-rank-card${idx === 0 ? " top-build" : ""}`;
+    const tone = b.crashRate === 0 ? "ok" : b.crashRate < 35 ? "warning" : "critical";
+    card.innerHTML = `
+      <div class="build-rank-head">
+        <span class="build-rank-num">#${idx + 1}</span>
+        <span class="sev-badge ${tone}">${b.stabilityScore}% stable</span>
+      </div>
+      <div class="build-rank-name"></div>
+      <div class="build-rank-stats">
+        <span><strong>${b.avgFps > 0 ? `${b.avgFps} fps` : "—"}</strong> avg</span>
+        <span><strong>${b.avgLow > 0 ? `${b.avgLow} fps` : "—"}</strong> 1% low</span>
+        <span>${b.runs} run${b.runs === 1 ? "" : "s"} • ${b.crashes} crash${b.crashes === 1 ? "" : "es"}</span>
+      </div>
+    `;
+    card.querySelector(".build-rank-name").textContent = b.buildName;
+    card.addEventListener("click", () => {
+      communitySearchInput.value = b.buildName;
+      renderCommunityBoard();
+    });
+    bestBuildsGrid.appendChild(card);
+  });
+}
+
+function renderBugFinder(result) {
+  if (!bugFinderList || !bugFinderCount) return;
+  const bugs = result?.bugCandidates || [];
+  const buildName = getCurrentBuildName();
+
+  bugFinderCount.className = `sev-badge ${bugs.length > 0 ? (bugs.some((b) => b.severity === "critical") ? "critical" : "warning") : "ok"}`;
+  bugFinderCount.textContent =
+    bugs.length > 0 ? `${bugs.length} bug candidate${bugs.length === 1 ? "" : "s"} found` : "No build bugs detected";
+
+  bugFinderList.innerHTML = "";
+  if (bugs.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent =
+      "Clean log! No panics, fatal crashes, asserts, or unhandled ERROR lines were found in this build.";
+    bugFinderList.appendChild(empty);
+    return;
+  }
+
+  for (const bug of bugs) {
+    const item = document.createElement("div");
+    item.className = `bug-item ${bug.severity}`;
+
+    const head = document.createElement("div");
+    head.className = "bug-item-head";
+
+    const left = document.createElement("div");
+    left.className = "bug-item-title-row";
+    const badge = document.createElement("span");
+    badge.className = `sev-badge ${bug.severity}`;
+    badge.textContent = bug.category;
+    const countPill = document.createElement("span");
+    countPill.className = "tab-pill";
+    countPill.textContent = `${bug.count}× • L${bug.line}`;
+    const titleEl = document.createElement("strong");
+    titleEl.className = "bug-item-title";
+    titleEl.textContent = bug.title;
+    left.append(badge, countPill, titleEl);
+
+    const actions = document.createElement("div");
+    actions.className = "btn-group";
+
+    const jumpBtn = document.createElement("button");
+    jumpBtn.type = "button";
+    jumpBtn.className = "btn btn-ghost btn-sm";
+    jumpBtn.textContent = `Inspect L${bug.line}`;
+    jumpBtn.addEventListener("click", () => jumpToLogLine(bug.line));
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn btn-ghost btn-sm";
+    copyBtn.textContent = "Copy Bug Report";
+    copyBtn.addEventListener("click", () => {
+      copyToClipboard(buildBugMarkdown(bug, result, buildName), copyBtn, "Copy Bug Report");
+    });
+
+    const submitLink = document.createElement("a");
+    submitLink.className = "btn btn-primary btn-sm";
+    submitLink.href = buildBugIssueUrl(bug, result, buildName);
+    submitLink.target = "_blank";
+    submitLink.rel = "noopener noreferrer";
+    submitLink.textContent = "Submit Bug ↗";
+
+    actions.append(jumpBtn, copyBtn, submitLink);
+    head.append(left, actions);
+
+    const pre = document.createElement("pre");
+    pre.className = "code-block bug-context";
+    pre.textContent = bug.context;
+
+    item.append(head, pre);
+    bugFinderList.appendChild(item);
+  }
+}
+
 function renderCommunityBoard() {
   if (!liveCommunityLoaded) {
     liveCommunityLoaded = true;
@@ -260,21 +401,21 @@ function renderCommunityBoard() {
   }
 
   const allRuns = getAllCommunityRuns();
-  const benchmarkPool = [...liveCommunityRuns, ...SEED_BENCHMARKS];
+  renderBestBuilds(allRuns);
   const query = (communitySearchInput.value || "").trim().toLowerCase();
 
-  // Compare user's latest analyzed log against community (works for both FPS logs and crash logs!)
+  // Compare user's latest analyzed log against real community runs
   if (lastResult) {
-    const entry = buildCommunityEntryFromResult(lastResult);
+    const entry = buildCommunityEntryFromResult(lastResult, getCurrentBuildName());
     communityCompareBanner.classList.remove("hidden");
-    if (lastResult.fpsStats) {
-      const cmp = compareAgainstCommunity(lastResult, benchmarkPool);
+    if (lastResult.fpsStats && liveCommunityRuns.length > 0) {
+      const cmp = compareAgainstCommunity(lastResult, liveCommunityRuns);
       const sign = cmp.deltaPct > 0 ? "+" : "";
       communityCompareText.textContent = cmp.matchedSameGpu
-        ? `Your ${entry.gpu} scored ${entry.medianFps} fps median vs. ${cmp.peerAvgFps} fps average for similar GPUs (${sign}${cmp.deltaPct}%, faster than ${cmp.percentile}% of community runs).`
-        : `Your ${entry.gpu} scored ${entry.medianFps} fps median (faster than ${cmp.percentile}% of community runs).`;
+        ? `Build "${entry.buildName}" on ${entry.gpu} scored ${entry.medianFps} fps vs. ${cmp.peerAvgFps} fps live community average (${sign}${cmp.deltaPct}%, faster than ${cmp.percentile}% of real runs).`
+        : `Build "${entry.buildName}" on ${entry.gpu} scored ${entry.medianFps} fps median (faster than ${cmp.percentile}% of live community runs).`;
     } else {
-      communityCompareText.textContent = `Your ${entry.gpu} run (${entry.status}: ${entry.topFinding}) is saved locally. Publish it anonymized to help other players!`;
+      communityCompareText.textContent = `Your "${entry.buildName}" run on ${entry.gpu} (${entry.medianFps > 0 ? `${entry.medianFps} fps` : entry.status}) is saved locally. Publish it anonymized so everyone can compare builds!`;
     }
     submitCommunityBtn.href = buildCommunitySubmitUrl(entry);
   } else {
@@ -287,7 +428,7 @@ function renderCommunityBoard() {
       if (activeCommunityFilter === "local" && !r.isLocal && r.source !== "Your Run (Local)") return false;
       if (activeCommunityFilter === "crash" && r.status !== "Crash" && r.status !== "Warning") return false;
       if (!query) return true;
-      const hay = `${r.gpu} ${r.os} ${r.consoleProfile} ${r.upscaler} ${r.status} ${r.source} ${r.topFinding || ""}`.toLowerCase();
+      const hay = `${r.buildName || ""} ${r.gpu} ${r.os} ${r.consoleProfile} ${r.upscaler} ${r.status} ${r.source} ${r.topFinding || ""}`.toLowerCase();
       return hay.includes(query);
     })
     .sort((a, b) => b.medianFps - a.medianFps);
@@ -296,12 +437,14 @@ function renderCommunityBoard() {
   if (filtered.length === 0) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 6;
+    td.colSpan = 7;
     td.className = "muted";
     td.textContent =
-      activeCommunityFilter === "live"
-        ? "No live GitHub community runs submitted yet—analyze a log and click 'Submit Anonymized Run to Global Board' to be the first!"
-        : "No matching community runs found.";
+      allRuns.length === 0
+        ? "No real community logs submitted yet! Drop a play.log in Diagnose Log, enter the Build / Fork name, and click 'Submit to Community Logs' to post the first real benchmark."
+        : activeCommunityFilter === "live"
+        ? "No live GitHub runs submitted yet—tag your build name and click 'Submit to Community Logs' to be the first!"
+        : "No matching real runs found.";
     tr.appendChild(td);
     communityTableBody.appendChild(tr);
     return;
@@ -312,7 +455,15 @@ function renderCommunityBoard() {
     if (r.isLocal || r.source === "Your Run (Local)") tr.className = "local-run";
     const statusCls = r.status === "Crash" ? "critical" : r.status === "Warning" ? "warning" : "ok";
 
-    // Col 1: GPU + Brand tag
+    // Col 1: Build / Fork Name
+    const tdBuild = document.createElement("td");
+    const buildTag = document.createElement("span");
+    buildTag.className = "build-pill";
+    buildTag.textContent = r.buildName || "Unspecified Build";
+    tdBuild.appendChild(buildTag);
+    tr.appendChild(tdBuild);
+
+    // Col 2: GPU + Brand tag
     const tdGpu = document.createElement("td");
     const [brandLabel, brandCls] = gpuBrandTag(r.gpu);
     if (brandLabel) {
@@ -325,7 +476,7 @@ function renderCommunityBoard() {
     tdGpu.appendChild(document.createTextNode(`${cleanGpuName}${r.vramGb ? ` (${r.vramGb} GB)` : ""}`));
     tr.appendChild(tdGpu);
 
-    // Col 2: Visual FPS bar
+    // Col 3: Visual FPS bar
     const tdFps = document.createElement("td");
     tdFps.className = "fps-bar-cell";
     const top = document.createElement("div");
@@ -340,17 +491,17 @@ function renderCommunityBoard() {
     tdFps.append(top, track);
     tr.appendChild(tdFps);
 
-    // Col 3: 1% Low + Stutters
+    // Col 4: 1% Low + Stutters
     const tdLow = document.createElement("td");
     tdLow.textContent = r.onePercentLow > 0 ? `${r.onePercentLow.toFixed(1)} fps (${r.stutters} spikes)` : "—";
     tr.appendChild(tdLow);
 
-    // Col 4: OS & Profile
+    // Col 5: OS & Profile
     const tdOs = document.createElement("td");
     tdOs.textContent = `${r.os} • ${r.consoleProfile}`;
     tr.appendChild(tdOs);
 
-    // Col 5: Status & Top Finding
+    // Col 6: Status & Top Finding
     const tdStatus = document.createElement("td");
     const badge = document.createElement("span");
     badge.className = `sev-badge ${statusCls}`;
@@ -364,7 +515,7 @@ function renderCommunityBoard() {
     }
     tr.appendChild(tdStatus);
 
-    // Col 6: Submitter (avatar + link for live GitHub runs)
+    // Col 7: Submitter (avatar + link for live GitHub runs)
     const tdSource = document.createElement("td");
     if (r.isLive && r.issueUrl) {
       const a = document.createElement("a");
@@ -391,6 +542,24 @@ function renderCommunityBoard() {
 }
 
 function initEstimatorOptions() {
+  if (buildNameSuggestions) {
+    buildNameSuggestions.innerHTML = "";
+    for (const name of PORTWATCH_BUILDS) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      buildNameSuggestions.appendChild(opt);
+    }
+  }
+  if (estBuild) {
+    estBuild.innerHTML = "";
+    for (const b of BUILD_CATALOG) {
+      const opt = document.createElement("option");
+      opt.value = b.id;
+      opt.textContent = b.name;
+      if (b.id === "larpcity") opt.selected = true;
+      estBuild.appendChild(opt);
+    }
+  }
   estGpu.innerHTML = "";
   for (const g of GPU_CATALOG) {
     const opt = document.createElement("option");
@@ -411,6 +580,7 @@ function initEstimatorOptions() {
 
 function buildEstimatorHash() {
   const params = new URLSearchParams({
+    build: estBuild ? estBuild.value : "larpcity",
     gpu: estGpu.value,
     cpu: estCpu.value,
     ram: estRam.value,
@@ -427,6 +597,7 @@ function applyHashIfPresent() {
   if (!hash.startsWith("#fps")) return;
   const queryPart = hash.replace(/^#fps&?/, "");
   const params = new URLSearchParams(queryPart);
+  if (params.get("build") && estBuild) estBuild.value = findBuildEntry(params.get("build")).id;
   if (params.get("gpu")) estGpu.value = findGpuEntry(params.get("gpu")).name;
   if (params.get("cpu")) estCpu.value = findCpuEntry(params.get("cpu")).name;
   if (params.get("ram")) estRam.value = params.get("ram");
@@ -439,6 +610,7 @@ function applyHashIfPresent() {
 
 function renderEstimator() {
   const est = estimateFps({
+    build: estBuild ? estBuild.value : "larpcity",
     gpu: estGpu.value,
     cpu: estCpu.value,
     ramGb: estRam.value,
@@ -449,7 +621,7 @@ function renderEstimator() {
   });
 
   estMedianNum.textContent = String(est.median);
-  estRangeText.textContent = `Likely 80% range: ${est.lowRange}–${est.highRange} fps • Estimated 1% low: ~${est.onePercentLow} fps`;
+  estRangeText.textContent = `${est.build.name} • Likely range: ${est.lowRange}–${est.highRange} fps • Est. 1% low: ~${est.onePercentLow} fps`;
   estVerdictBadge.className = `sev-badge ${est.tone}`;
   estVerdictBadge.textContent = est.verdict;
 
@@ -475,6 +647,37 @@ function renderEstimator() {
     s.textContent = sub;
     tile.append(l, v, s);
     estKpiGrid.appendChild(tile);
+  }
+
+  if (estBuildsGrid && est.allBuildEstimates) {
+    estBuildsGrid.innerHTML = "";
+    const topFps = Math.max(1, est.allBuildEstimates[0]?.median || 1);
+    est.allBuildEstimates.forEach((b, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `est-build-card${b.id === est.build.id ? " selected" : ""}`;
+      const pct = Math.min(100, Math.round((b.median / topFps) * 100));
+      card.innerHTML = `
+        <div class="est-build-top">
+          <span class="est-build-name"></span>
+          <span class="est-build-fps">${b.median} <small>fps</small></span>
+        </div>
+        <div class="fps-bar-track"><div class="fps-bar-fill" style="width:${pct}%"></div></div>
+        <div class="est-build-note"></div>
+      `;
+      card.querySelector(".est-build-name").textContent = `${idx === 0 ? "★ " : ""}${b.name}`;
+      card.querySelector(".est-build-note").textContent = b.notes;
+      card.addEventListener("click", () => {
+        if (estBuild) {
+          estBuild.value = b.id;
+          renderEstimator();
+          if (window.location.hash.startsWith("#fps")) {
+            history.replaceState(null, "", buildEstimatorHash());
+          }
+        }
+      });
+      estBuildsGrid.appendChild(card);
+    });
   }
 
   lastEstShareText = est.shareText;
@@ -829,13 +1032,19 @@ function renderResults(result) {
   reportOutput.textContent = lastReportMarkdown;
 
   // Auto-save anonymized run locally to Community Board & sync Estimator GPU
-  const commEntry = buildCommunityEntryFromResult(result);
+  if (buildNameInput) {
+    buildNameInput.value = m.build || buildNameInput.value || "";
+  }
+  const buildName = getCurrentBuildName();
+  const commEntry = buildCommunityEntryFromResult(result, buildName);
   if (commEntry) {
     saveLocalCommunityRun(commEntry);
     if (quickCommunitySubmitBtn) {
       quickCommunitySubmitBtn.href = buildCommunitySubmitUrl(commEntry);
     }
   }
+  renderBugFinder(result);
+
   if (m.gpu) {
     estGpu.value = findGpuEntry(m.gpu).name;
     if (m.isLinux) estOs.value = "Linux";
@@ -853,6 +1062,11 @@ function renderComparison() {
   if (!compareResultA || !compareResultB) return;
   const diff = compareAnalyses(compareResultA, compareResultB);
   compareOutput.classList.remove("hidden");
+
+  requestAnimationFrame(() => {
+    drawComparisonChart(compareChart, compareResultA, compareResultB);
+  });
+
   compareGrid.innerHTML = "";
 
   const cards = [
@@ -864,35 +1078,52 @@ function renderComparison() {
   ];
 
   for (const [label, m, higherIsBetter, unit] of cards) {
-    const tile = document.createElement("div");
-    tile.className = "kpi-tile";
+    const card = document.createElement("div");
+    card.className = "cmp-metric-card";
 
-    const l = document.createElement("div");
+    const head = document.createElement("div");
+    head.className = "cmp-metric-head";
+
+    const l = document.createElement("span");
     l.className = "stat-label";
     l.textContent = label;
 
-    const v = document.createElement("div");
-    v.className = "kpi-value";
-    const beforeTxt = m.before != null ? `${m.before}${unit}` : "—";
-    const afterTxt = m.after != null ? `${m.after}${unit}` : "—";
-    v.textContent = `${beforeTxt} → ${afterTxt}`;
-
-    const d = document.createElement("div");
-    d.className = "kpi-sub";
+    const badge = document.createElement("span");
+    badge.className = "sev-badge info";
     if (m.delta != null) {
       const sign = m.delta > 0 ? "+" : "";
       const pct = m.pct != null ? ` (${sign}${m.pct}%)` : "";
-      d.textContent = `${sign}${m.delta}${unit}${pct}`;
+      badge.textContent = `${sign}${m.delta}${unit}${pct}`;
       const improved = higherIsBetter ? m.delta > 0 : m.delta < 0;
       const worse = higherIsBetter ? m.delta < 0 : m.delta > 0;
-      if (improved) d.className = "delta-pos";
-      else if (worse) d.className = "delta-neg";
+      if (improved) badge.className = "sev-badge ok";
+      else if (worse) badge.className = "sev-badge critical";
     } else {
-      d.textContent = "—";
+      badge.textContent = "—";
     }
+    head.append(l, badge);
 
-    tile.append(l, v, d);
-    compareGrid.appendChild(tile);
+    const maxVal = Math.max(1, Number(m.before) || 0, Number(m.after) || 0);
+    const pctA = m.before != null ? Math.round((Number(m.before) / maxVal) * 100) : 0;
+    const pctB = m.after != null ? Math.round((Number(m.after) / maxVal) * 100) : 0;
+
+    const bars = document.createElement("div");
+    bars.className = "cmp-bars";
+    bars.innerHTML = `
+      <div class="cmp-bar-row">
+        <span class="cmp-bar-label">Before</span>
+        <div class="cmp-bar-track"><div class="cmp-bar-fill before" style="width:${pctA}%"></div></div>
+        <span class="cmp-bar-val">${m.before != null ? `${m.before}${unit}` : "—"}</span>
+      </div>
+      <div class="cmp-bar-row">
+        <span class="cmp-bar-label">After</span>
+        <div class="cmp-bar-track"><div class="cmp-bar-fill after" style="width:${pctB}%"></div></div>
+        <span class="cmp-bar-val">${m.after != null ? `${m.after}${unit}` : "—"}</span>
+      </div>
+    `;
+
+    card.append(head, bars);
+    compareGrid.appendChild(card);
   }
 
   compareNotes.innerHTML = "";
@@ -1133,9 +1364,14 @@ shareFluxerBtn.addEventListener("click", () => {
   copyAndOpenFluxer(buildFluxerShareText(lastResult), shareFluxerBtn, "Copy Summary & Open Fluxer ↗");
 });
 
+// Build name tagger -> live-updates Community Submit & Bug Finder links
+if (buildNameInput) {
+  buildNameInput.addEventListener("input", () => syncBuildSubmitLinks());
+}
+
 // Estimator wiring
 initEstimatorOptions();
-for (const el of [estGpu, estCpu, estRam, estOs, estProfile, estRes, estRt]) {
+for (const el of [estBuild, estGpu, estCpu, estRam, estOs, estProfile, estRes, estRt].filter(Boolean)) {
   el.addEventListener("change", () => {
     renderEstimator();
     if (window.location.hash.startsWith("#fps")) {
@@ -1227,6 +1463,9 @@ shareCompareFluxerBtn.addEventListener("click", () => {
 window.addEventListener("resize", () => {
   if (lastResult && activeSubtab === "timeline" && !resultsSection.classList.contains("hidden")) {
     lastChartMeta = drawPerformanceChart(perfChart, lastResult);
+  }
+  if (compareResultA && compareResultB && !compareView.classList.contains("hidden")) {
+    drawComparisonChart(compareChart, compareResultA, compareResultB);
   }
 });
 

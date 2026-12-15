@@ -703,7 +703,7 @@ function analyzeLogs(files) {
     .split(/\r?\n/)
     .map((text, idx) => {
       let level = "info";
-      if (/\bERROR\b|0x887A0005|0x887A0006|0xC0000005|0xC0000409|Xid\s*13|MMU\s+fault/i.test(text)) {
+      if (/\bERROR\b|panicked at|assertion.*failed|FATAL|0x887A0005|0x887A0006|0xC0000005|0xC0000409|SIGSEGV|Xid\s*13|MMU\s+fault/i.test(text)) {
         level = "error";
       } else if (/\bWARN\b/i.test(text)) {
         level = "warn";
@@ -712,6 +712,8 @@ function analyzeLogs(files) {
       }
       return { num: idx + 1, level, text };
     });
+
+  const bugCandidates = extractBugCandidates(cleanLines);
 
   return {
     fileCount: normalizedFiles.length,
@@ -722,11 +724,84 @@ function analyzeLogs(files) {
     drawStats,
     healthScore,
     findings,
+    bugCandidates,
     cleanLog,
     cleanLines,
     fixFiles,
     reportMarkdown: buildIssueReport(meta, fpsStats, findings, normalizedFiles),
   };
+}
+function extractBugCandidates(cleanLines) {
+  if (!Array.isArray(cleanLines) || cleanLines.length === 0) return [];
+  const BENIGN_NOISE =
+    /SDL3\.dll.*(?:126|not found)|WINMM\.dll|WARN\s+larp_gpu::regions/i;
+
+  const grouped = new Map();
+
+  for (let i = 0; i < cleanLines.length; i++) {
+    const lineObj = cleanLines[i];
+    const text = (lineObj.text || "").trim();
+    if (!text || text.startsWith("=====") || BENIGN_NOISE.test(text)) continue;
+
+    let category = null;
+    let severity = "warning";
+    if (/panicked at|assertion.*failed|unreachable code|stack backtrace/i.test(text)) {
+      category = "Panic / Assert";
+      severity = "critical";
+    } else if (/0x887A0005|0x887A0006|0xC0000005|0xC0000409|SIGSEGV|SIGABRT|ACCESS_VIOLATION|Unhandled exception|Xid\s*13|MMU\s+fault|\bFATAL\b/i.test(text)) {
+      category = "Crash / Fault";
+      severity = "critical";
+    } else if (/\bERROR\b.*(?:shader|pipeline|d3d12|dxgi|vulkan|vk_|gpu|device|swap.?chain|heap|vram)/i.test(text)) {
+      category = "GPU / Shader Error";
+      severity = "critical";
+    } else if (/\bERROR\b|failed to (?:load|mount|compile|create|allocate|open)|out of memory|\bOOM\b/i.test(text)) {
+      category = "Runtime Error";
+      severity = "warning";
+    }
+
+    if (!category) continue;
+
+    // Normalize signature by removing leading timestamps & volatile hex/numbers
+    const cleanedMsg = text
+      .replace(/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\s*/i, "")
+      .replace(/^\[\d+[:.\d]*\]\s*/, "")
+      .trim();
+    const sigKey = cleanedMsg
+      .replace(/0x[0-9a-f]+/gi, "0xHEX")
+      .replace(/\b\d+(?:\.\d+)?\b/g, "N")
+      .slice(0, 110)
+      .toLowerCase();
+
+    if (grouped.has(sigKey)) {
+      grouped.get(sigKey).count += 1;
+    } else {
+      const start = Math.max(0, i - 2);
+      const end = Math.min(cleanLines.length, i + 4);
+      const context = cleanLines
+        .slice(start, end)
+        .map((l) => `L${l.num}: ${l.text}`)
+        .join("\n");
+      const title =
+        cleanedMsg.length > 96 ? `${cleanedMsg.slice(0, 93)}...` : cleanedMsg;
+      grouped.set(sigKey, {
+        id: `bug-${grouped.size + 1}`,
+        category,
+        severity,
+        title,
+        line: lineObj.num,
+        count: 1,
+        sampleLine: cleanedMsg,
+        context,
+      });
+    }
+  }
+
+  return Array.from(grouped.values())
+    .sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === "critical" ? -1 : 1;
+      return b.count - a.count;
+    })
+    .slice(0, 12);
 }
 function computeHealthScore(findings, fpsStats) {
   let score = 100;
@@ -1096,86 +1171,161 @@ const SAMPLE_LOGS = {
 const REPO_URL = "https://github.com/GreatJack12/port-doctor";
 const COMMUNITY_ISSUES_API = "https://api.github.com/repos/GreatJack12/port-doctor/issues?state=open&per_page=50";
 const FLUXER_URL = "https://fluxer.gg/AIsq2bg7";
+
+// All real PortWatch builds (ordered by Lab report volume from portwatch-vi.xyz/api/lab/samples)
+const PORTWATCH_BUILDS = [
+  "LarpCity",
+  "vodka",
+  "larp-amd",
+  "VIctory-xmem",
+  "MiniXS",
+  "victory-bogdy",
+  "Gimmzy",
+  "vodka-rdna",
+  "JustCity",
+  "ReVive",
+  "larp-xmem",
+  "victory-rx580",
+  "kestrel-next",
+  "DarlingLucia",
+  "kilo-nvidia",
+  "Smoothlarp",
+  "clancy-larp",
+  "yotikz",
+  "fatality",
+  "VIctory-SandBar",
+  "thanos-larp",
+  "Flint-VI",
+  "DelusionFix",
+  "port-gellhorn",
+  "vcrr",
+  "victory-sauque1",
+  "ctavi",
+  "Palmline",
+  "ravana",
+  "VIvid-8GB",
+  "K0rruptt",
+  "larp-amd-rx6000-21x9-custom",
+  "LimberDev-main",
+  "bandaid",
+  "larp-amd-rdna1",
+  "GTA-VI-PORT-LATOR",
+  "vigilante",
+  "nocx",
+  "VI-AIO",
+  "Kestrel",
+  "Port.live",
+  "miamiVice",
+  "hyperport",
+  "ProjectMattia",
+  "sixmoon2",
+  "Boxon",
+  "Omega-VI",
+  "tequila",
+  "RadeonVI",
+];
+
+// Real PortWatch Lab builds (calibrated from portwatch-vi.xyz/api/lab/samples)
+const BUILD_CATALOG = [
+  { id: "larpcity", name: "LarpCity", factor: 1.0, amdBonus: 1.0, notes: "Most tested main build (1,500+ Lab reports)" },
+  { id: "vodka", name: "vodka", factor: 1.15, amdBonus: 1.02, notes: "High-FPS fork (890+ Lab reports)" },
+  { id: "larp-amd", name: "larp-amd", factor: 1.06, amdBonus: 1.10, notes: "AMD-tuned LarpCity fork (700+ Lab reports)" },
+  { id: "victory-xmem", name: "VIctory-xmem", factor: 0.96, amdBonus: 1.04, notes: "Memory-focused Victory build (240+ Lab reports)" },
+  { id: "minixs", name: "MiniXS", factor: 1.06, amdBonus: 1.0, notes: "Lightweight Series-S focused build (210+ Lab reports)" },
+  { id: "victory-bogdy", name: "victory-bogdy", factor: 1.02, amdBonus: 1.02, notes: "Victory community branch (100+ Lab reports)" },
+  { id: "gimmzy", name: "Gimmzy", factor: 0.94, amdBonus: 1.0, notes: "Community port fork (90+ Lab reports)" },
+  { id: "vodka-rdna", name: "vodka-rdna", factor: 1.12, amdBonus: 1.12, notes: "AMD RDNA-optimized vodka fork (75+ Lab reports)" },
+  { id: "justcity", name: "JustCity", factor: 0.86, amdBonus: 0.98, notes: "Alternative port build (50+ Lab reports)" },
+  { id: "revive", name: "ReVive", factor: 1.18, amdBonus: 1.02, notes: "High-throughput ReVive build (48+ Lab reports)" },
+  { id: "larp-xmem", name: "larp-xmem", factor: 1.07, amdBonus: 1.0, notes: "Extended-memory LarpCity branch (43+ Lab reports)" },
+  { id: "darlinglucia", name: "DarlingLucia", factor: 0.98, amdBonus: 1.0, notes: "Community fork (36+ Lab reports)" },
+  { id: "victory-rx580", name: "victory-rx580", factor: 0.88, amdBonus: 1.12, notes: "Legacy Polaris / RX 580 compatibility build" },
+];
+
+// Real GPU baselines (median FPS on LarpCity at 1440p->4K Lab standard, no frame gen — calibrated from portwatch-vi.xyz/api/lab/samples)
 const GPU_CATALOG = [
-  { name: "NVIDIA GeForce RTX 5090", vendor: "nvidia", vramGb: 32, score: 2.35 },
-  { name: "NVIDIA GeForce RTX 5080", vendor: "nvidia", vramGb: 16, score: 1.85 },
-  { name: "NVIDIA GeForce RTX 5070 Ti", vendor: "nvidia", vramGb: 16, score: 1.58 },
-  { name: "NVIDIA GeForce RTX 5070", vendor: "nvidia", vramGb: 12, score: 1.32 },
-  { name: "NVIDIA GeForce RTX 4090", vendor: "nvidia", vramGb: 24, score: 2.05 },
-  { name: "NVIDIA GeForce RTX 4080 Super", vendor: "nvidia", vramGb: 16, score: 1.65 },
-  { name: "NVIDIA GeForce RTX 4070 Ti Super", vendor: "nvidia", vramGb: 16, score: 1.44 },
-  { name: "NVIDIA GeForce RTX 4070 Super", vendor: "nvidia", vramGb: 12, score: 1.28 },
-  { name: "NVIDIA GeForce RTX 4070", vendor: "nvidia", vramGb: 12, score: 1.15 },
-  { name: "NVIDIA GeForce RTX 4060 Ti 16GB", vendor: "nvidia", vramGb: 16, score: 1.02 },
-  { name: "NVIDIA GeForce RTX 4060 Ti 8GB", vendor: "nvidia", vramGb: 8, score: 0.96 },
-  { name: "NVIDIA GeForce RTX 4060", vendor: "nvidia", vramGb: 8, score: 0.88 },
-  { name: "NVIDIA GeForce RTX 3090", vendor: "nvidia", vramGb: 24, score: 1.36 },
-  { name: "NVIDIA GeForce RTX 3080", vendor: "nvidia", vramGb: 10, score: 1.18 },
-  { name: "NVIDIA GeForce RTX 3070 Ti", vendor: "nvidia", vramGb: 8, score: 0.95 },
-  { name: "NVIDIA GeForce RTX 3070", vendor: "nvidia", vramGb: 8, score: 0.90 },
-  { name: "NVIDIA GeForce RTX 3060 Ti", vendor: "nvidia", vramGb: 8, score: 0.82 },
-  { name: "NVIDIA GeForce RTX 3060 12GB", vendor: "nvidia", vramGb: 12, score: 0.72 },
-  { name: "NVIDIA GeForce RTX 2080 Ti", vendor: "nvidia", vramGb: 11, score: 0.92 },
-  { name: "NVIDIA GeForce RTX 2060 Super", vendor: "nvidia", vramGb: 8, score: 0.62 },
-  { name: "AMD Radeon RX 9070 XT", vendor: "amd", vramGb: 16, score: 1.52 },
-  { name: "AMD Radeon RX 9070", vendor: "amd", vramGb: 16, score: 1.30 },
-  { name: "AMD Radeon RX 7900 XTX", vendor: "amd", vramGb: 24, score: 1.62 },
-  { name: "AMD Radeon RX 7900 XT", vendor: "amd", vramGb: 20, score: 1.42 },
-  { name: "AMD Radeon RX 7800 XT", vendor: "amd", vramGb: 16, score: 1.14 },
-  { name: "AMD Radeon RX 7700 XT", vendor: "amd", vramGb: 12, score: 0.98 },
-  { name: "AMD Radeon RX 7600", vendor: "amd", vramGb: 8, score: 0.76 },
-  { name: "AMD Radeon RX 6800 XT", vendor: "amd", vramGb: 16, score: 1.10 },
-  { name: "AMD Radeon RX 6700 XT", vendor: "amd", vramGb: 12, score: 0.84 },
-  { name: "Intel Arc B580", vendor: "intel", vramGb: 12, score: 0.84 },
+  { name: "NVIDIA GeForce RTX 5090", vendor: "nvidia", vramGb: 32, baseFps: 42 },
+  { name: "NVIDIA GeForce RTX 5080", vendor: "nvidia", vramGb: 16, baseFps: 33 },
+  { name: "NVIDIA GeForce RTX 5070 Ti", vendor: "nvidia", vramGb: 16, baseFps: 29 },
+  { name: "NVIDIA GeForce RTX 5070", vendor: "nvidia", vramGb: 12, baseFps: 27 },
+  { name: "NVIDIA GeForce RTX 4090", vendor: "nvidia", vramGb: 24, baseFps: 31 },
+  { name: "NVIDIA GeForce RTX 4080 Super", vendor: "nvidia", vramGb: 16, baseFps: 28 },
+  { name: "NVIDIA GeForce RTX 4080", vendor: "nvidia", vramGb: 16, baseFps: 26 },
+  { name: "NVIDIA GeForce RTX 4070 Ti Super", vendor: "nvidia", vramGb: 16, baseFps: 26 },
+  { name: "NVIDIA GeForce RTX 4070 Ti", vendor: "nvidia", vramGb: 12, baseFps: 24 },
+  { name: "NVIDIA GeForce RTX 4070 Super", vendor: "nvidia", vramGb: 12, baseFps: 26 },
+  { name: "NVIDIA GeForce RTX 4070", vendor: "nvidia", vramGb: 12, baseFps: 25 },
+  { name: "NVIDIA GeForce RTX 4060 Ti 16GB", vendor: "nvidia", vramGb: 16, baseFps: 23 },
+  { name: "NVIDIA GeForce RTX 4060 Ti 8GB", vendor: "nvidia", vramGb: 8, baseFps: 22 },
+  { name: "NVIDIA GeForce RTX 4060", vendor: "nvidia", vramGb: 8, baseFps: 20 },
+  { name: "NVIDIA GeForce RTX 4060 Laptop", vendor: "nvidia", vramGb: 8, baseFps: 18 },
+  { name: "NVIDIA GeForce RTX 3090", vendor: "nvidia", vramGb: 24, baseFps: 25 },
+  { name: "NVIDIA GeForce RTX 3080", vendor: "nvidia", vramGb: 10, baseFps: 25 },
+  { name: "NVIDIA GeForce RTX 3070 Ti", vendor: "nvidia", vramGb: 8, baseFps: 21 },
+  { name: "NVIDIA GeForce RTX 3070", vendor: "nvidia", vramGb: 8, baseFps: 20 },
+  { name: "NVIDIA GeForce RTX 3060 Ti", vendor: "nvidia", vramGb: 8, baseFps: 20 },
+  { name: "NVIDIA GeForce RTX 3060 12GB", vendor: "nvidia", vramGb: 12, baseFps: 18 },
+  { name: "NVIDIA GeForce RTX 3050", vendor: "nvidia", vramGb: 8, baseFps: 17 },
+  { name: "NVIDIA GeForce RTX 2080 Ti", vendor: "nvidia", vramGb: 11, baseFps: 22 },
+  { name: "NVIDIA GeForce RTX 2060 Super", vendor: "nvidia", vramGb: 8, baseFps: 15 },
+  { name: "AMD Radeon RX 9070 XT", vendor: "amd", vramGb: 16, baseFps: 34 },
+  { name: "AMD Radeon RX 9070", vendor: "amd", vramGb: 16, baseFps: 30 },
+  { name: "AMD Radeon RX 7900 XTX", vendor: "amd", vramGb: 24, baseFps: 35 },
+  { name: "AMD Radeon RX 7900 XT", vendor: "amd", vramGb: 20, baseFps: 31 },
+  { name: "AMD Radeon RX 7800 XT", vendor: "amd", vramGb: 16, baseFps: 28 },
+  { name: "AMD Radeon RX 7700 XT", vendor: "amd", vramGb: 12, baseFps: 25 },
+  { name: "AMD Radeon RX 7600", vendor: "amd", vramGb: 8, baseFps: 21 },
+  { name: "AMD Radeon RX 6800 XT", vendor: "amd", vramGb: 16, baseFps: 26 },
+  { name: "AMD Radeon RX 6700 XT", vendor: "amd", vramGb: 12, baseFps: 24 },
+  { name: "AMD Radeon RX 6600", vendor: "amd", vramGb: 8, baseFps: 20 },
+  { name: "AMD Radeon RX 580", vendor: "amd", vramGb: 8, baseFps: 12 },
+  { name: "Intel Arc B580", vendor: "intel", vramGb: 12, baseFps: 13 },
+  { name: "Intel Arc A770", vendor: "intel", vramGb: 16, baseFps: 12 },
 ];
 const CPU_CATALOG = [
   { name: "AMD Ryzen 7 9800X3D", factor: 1.14 },
-  { name: "AMD Ryzen 7 7800X3D", factor: 1.11 },
-  { name: "AMD Ryzen 9 9950X", factor: 1.09 },
-  { name: "AMD Ryzen 7 9700X", factor: 1.06 },
-  { name: "AMD Ryzen 5 7600X", factor: 1.03 },
+  { name: "AMD Ryzen 7 7800X3D", factor: 1.10 },
+  { name: "AMD Ryzen 9 9950X", factor: 1.08 },
+  { name: "AMD Ryzen 7 9700X", factor: 1.05 },
+  { name: "AMD Ryzen 5 7600X", factor: 1.02 },
   { name: "AMD Ryzen 7 5800X3D", factor: 1.02 },
-  { name: "AMD Ryzen 7 5700X", factor: 0.95 },
-  { name: "AMD Ryzen 5 5600X", factor: 0.93 },
-  { name: "AMD Ryzen 5 3600", factor: 0.82 },
-  { name: "Intel Core Ultra 9 285K", factor: 1.10 },
-  { name: "Intel Core Ultra 7 265K", factor: 1.07 },
-  { name: "Intel Core i9-14900K", factor: 1.10 },
-  { name: "Intel Core i7-14700K", factor: 1.07 },
-  { name: "Intel Core i5-14600K", factor: 1.04 },
+  { name: "AMD Ryzen 7 5700X", factor: 0.96 },
+  { name: "AMD Ryzen 5 5600X", factor: 0.94 },
+  { name: "AMD Ryzen 5 3600", factor: 0.85 },
+  { name: "Intel Core Ultra 9 285K", factor: 1.09 },
+  { name: "Intel Core Ultra 7 265K", factor: 1.06 },
+  { name: "Intel Core i9-14900K", factor: 1.09 },
+  { name: "Intel Core i7-14700K", factor: 1.06 },
+  { name: "Intel Core i5-14600K", factor: 1.03 },
   { name: "Intel Core i5-14400F", factor: 0.99 },
-  { name: "Intel Core i7-13700K", factor: 1.05 },
-  { name: "Intel Core i5-13600K", factor: 1.03 },
+  { name: "Intel Core i7-13700K", factor: 1.04 },
+  { name: "Intel Core i5-13600K", factor: 1.02 },
   { name: "Intel Core i5-13400F", factor: 0.97 },
   { name: "Intel Core i7-12700K", factor: 1.00 },
-  { name: "Intel Core i5-12400F", factor: 0.94 },
-  { name: "Intel Core i7-10700K", factor: 0.87 },
+  { name: "Intel Core i5-12400F", factor: 0.95 },
+  { name: "Intel Core i7-10700K", factor: 0.89 },
 ];
 
-// Curated baseline community benchmarks (seed data; merged with user's local analyzed runs)
-const SEED_BENCHMARKS = [
-  { id: "seed-1", gpu: "NVIDIA GeForce RTX 4060", vramGb: 8, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 56.4, onePercentLow: 41.2, stutters: 1, status: "Healthy", source: "Community Seed" },
-  { id: "seed-2", gpu: "NVIDIA GeForce RTX 4060 Ti 8GB", vramGb: 8, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 60.1, onePercentLow: 46.8, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-3", gpu: "NVIDIA GeForce RTX 4070", vramGb: 12, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 60.4, onePercentLow: 49.5, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-4", gpu: "NVIDIA GeForce RTX 4070 Super", vramGb: 12, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 68.2, onePercentLow: 54.0, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-5", gpu: "NVIDIA GeForce RTX 4080 Super", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 84.5, onePercentLow: 66.3, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-6", gpu: "NVIDIA GeForce RTX 4090", vramGb: 24, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 102.0, onePercentLow: 79.4, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-7", gpu: "NVIDIA GeForce RTX 3060 12GB", vramGb: 12, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 44.8, onePercentLow: 31.5, stutters: 2, status: "Healthy", source: "Community Seed" },
-  { id: "seed-8", gpu: "NVIDIA GeForce RTX 3070 Ti", vramGb: 8, os: "Linux (GE-Proton)", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 52.1, onePercentLow: 36.0, stutters: 2, status: "Healthy", source: "Community Seed" },
-  { id: "seed-9", gpu: "AMD Radeon RX 7800 XT", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "FSR", medianFps: 61.8, onePercentLow: 47.9, stutters: 1, status: "Healthy", source: "Community Seed" },
-  { id: "seed-10", gpu: "AMD Radeon RX 9070 XT", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "FSR", medianFps: 78.4, onePercentLow: 60.2, stutters: 0, status: "Healthy", source: "Community Seed" },
-  { id: "seed-11", gpu: "AMD Radeon RX 7600", vramGb: 8, os: "Linux (Proton Exp)", consoleProfile: "series-s", upscaler: "FSR", medianFps: 46.2, onePercentLow: 32.8, stutters: 2, status: "Healthy", source: "Community Seed" },
-  { id: "seed-12", gpu: "Intel Arc B580", vramGb: 12, os: "Windows 11", consoleProfile: "series-s", upscaler: "FSR", medianFps: 49.5, onePercentLow: 35.1, stutters: 1, status: "Healthy", source: "Community Seed" },
-];
+// Kept empty by default — Community Logs only displays real player-submitted runs (no fake seed rows).
+const SEED_BENCHMARKS = [];
+function findBuildEntry(name) {
+  if (!name) return BUILD_CATALOG[0];
+  const norm = String(name).toLowerCase().trim();
+  return (
+    BUILD_CATALOG.find((b) => b.id === norm || b.name.toLowerCase() === norm) ||
+    BUILD_CATALOG.find((b) => b.name.toLowerCase().includes(norm) || norm.includes(b.id)) ||
+    BUILD_CATALOG[0]
+  );
+}
 function findGpuEntry(name) {
-  if (!name) return GPU_CATALOG[11]; // RTX 4060 default
+  if (!name) return GPU_CATALOG.find((g) => g.name.endsWith("RTX 4060")) || GPU_CATALOG[0];
   const norm = String(name).toLowerCase().replace(/\s+/g, " ").trim();
   const exact = GPU_CATALOG.find((g) => g.name.toLowerCase() === norm);
   if (exact) return exact;
   const partial = GPU_CATALOG.find(
     (g) => g.name.toLowerCase().includes(norm) || norm.includes(g.name.toLowerCase().replace(/^nvidia geforce |^amd radeon /i, ""))
   );
-  return partial || GPU_CATALOG[11];
+  return partial || GPU_CATALOG.find((g) => g.name.endsWith("RTX 4060")) || GPU_CATALOG[0];
 }
 function findCpuEntry(name) {
   if (!name) return CPU_CATALOG.find((c) => c.name.includes("14400F")) || CPU_CATALOG[0];
@@ -1189,70 +1339,91 @@ function findCpuEntry(name) {
 function estimateFps(config) {
   const gpu = findGpuEntry(config.gpu);
   const cpu = findCpuEntry(config.cpu);
+  const build = findBuildEntry(config.build);
   const ramGb = Number(config.ramGb) || 16;
   const os = config.os === "Linux" ? "Linux" : "Windows";
   const rt = config.rt === "on" || config.rt === true;
   const consoleProfile = config.consoleProfile === "series-x" ? "series-x" : "series-s";
-  const resolution = config.resolution || "1080p";
+  const resolution = config.resolution || "1440p";
 
-  // Base 1080p Series-S DLSS/FSR reference for score 1.0 GPU
-  let fps = 62 * gpu.score * cpu.factor;
+  const calcForBuild = (b) => {
+    // Baseline is real PortWatch Lab median at 1440p->4K, no frame gen
+    let fps = gpu.baseFps * cpu.factor * b.factor;
+    if (gpu.vendor === "amd" && b.amdBonus) fps *= b.amdBonus;
 
-  // Resolution scaling
-  if (resolution === "1440p") fps *= 0.78;
-  else if (resolution === "4k") fps *= 0.56;
+    // Resolution scaling relative to 1440p Lab standard
+    if (resolution === "1080p") fps *= 1.18;
+    else if (resolution === "4k") fps *= 0.78;
 
-  // Console profile (Series X pushes higher internal target & draw distance)
-  if (consoleProfile === "series-x") fps *= 0.87;
+    // Console profile (Series S runs lighter internal target than Series X)
+    if (consoleProfile === "series-s") fps *= 1.07;
+    else fps *= 0.96;
 
-  // Ray tracing cost (heavier on <=8 GB VRAM or non-NVIDIA)
-  if (rt) {
-    fps *= gpu.vendor === "nvidia" ? 0.79 : 0.71;
-    if (gpu.vramGb <= 8) fps *= 0.86;
-  }
+    // Ray tracing cost (calibrated from real Lab off vs on deltas)
+    if (rt) {
+      fps *= gpu.vendor === "nvidia" ? 0.91 : 0.88;
+      if (gpu.vramGb <= 8) fps *= 0.87;
+    }
 
-  // RAM pressure
-  if (ramGb <= 8) fps *= 0.76;
-  else if (ramGb <= 12) fps *= 0.88;
-  else if (ramGb >= 32) fps *= 1.03;
+    // RAM pressure
+    if (ramGb <= 8) fps *= 0.76;
+    else if (ramGb <= 12) fps *= 0.88;
+    else if (ramGb >= 32) fps *= 1.04;
 
-  // Linux / Proton slight vkd3d overhead (varies by GPU)
-  if (os === "Linux") fps *= 0.94;
+    // Linux / Proton slight vkd3d overhead (smaller on AMD RADV)
+    if (os === "Linux") fps *= gpu.vendor === "amd" ? 0.97 : 0.92;
 
-  // Low-VRAM penalty at 1440p/4K
-  if (gpu.vramGb <= 8 && resolution !== "1080p") {
-    fps *= 0.88;
-  }
+    // Low-VRAM penalty at 1440p/4K
+    if (gpu.vramGb <= 8 && resolution !== "1080p") {
+      fps *= 0.91;
+    }
 
-  const median = Math.max(12, Math.round(fps * 10) / 10);
-  const lowRange = Math.max(10, Math.round(median * 0.86));
-  const highRange = Math.round(median * 1.14);
-  const onePercentLow = Math.max(8, Math.round(median * (ramGb <= 12 || gpu.vramGb <= 8 ? 0.68 : 0.76) * 10) / 10);
+    return Math.max(5, Math.round(fps * 10) / 10);
+  };
 
-  let verdict = "Smooth 60+ FPS";
+  const median = calcForBuild(build);
+  const lowRange = Math.max(4, Math.round(median * 0.78));
+  const highRange = Math.round(median * 1.24);
+  const onePercentLow = Math.max(3, Math.round(median * (ramGb <= 12 || gpu.vramGb <= 8 ? 0.54 : 0.64) * 10) / 10);
+
+  let verdict = "Console-Grade 30+ FPS";
   let tone = "ok";
-  if (median < 30) {
-    verdict = "Heavy — Use Series S + 1080p";
+  if (median < 15) {
+    verdict = "Struggling (<15 FPS)";
     tone = "critical";
-  } else if (median < 50) {
-    verdict = "Playable (30–50 FPS)";
+  } else if (median < 22) {
+    verdict = "Heavy / Low FPS (15–21 FPS)";
     tone = "warning";
+  } else if (median < 30) {
+    verdict = "Playable (22–29 FPS)";
+    tone = "info";
   }
 
-  const recommendedProfile = gpu.vramGb <= 8 || median < 45 ? "series-s" : "series-x";
+  const allBuildEstimates = BUILD_CATALOG.slice(0, 8)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      median: calcForBuild(b),
+      notes: b.notes,
+    }))
+    .sort((a, b) => b.median - a.median);
+
+  const recommendedProfile = gpu.vramGb <= 8 || median < 26 ? "series-s" : "series-x";
   const recommendedBudget = gpu.vramGb <= 6 ? 1500 : gpu.vramGb <= 12 ? 2500 : "Auto (default)";
   const recommendedHeap = gpu.vendor === "nvidia" ? (gpu.vramGb <= 8 ? "1024 MiB" : "2048 MiB") : "N/A (AMD/Intel)";
 
   const shareText = [
-    `🎮 **LarpCity FPS Estimate — ${gpu.name} + ${cpu.name}**`,
+    `🎮 **PortWatch-Calibrated FPS Estimate (${build.name}) — ${gpu.name} + ${cpu.name}**`,
     `• **Estimated FPS:** **${median} fps** (likely range **${lowRange}–${highRange} fps**, 1% low ~**${onePercentLow} fps**) — _${verdict}_`,
-    `• **Config:** ${ramGb} GB RAM | ${os} | ${resolution} | ${consoleProfile} | RT ${rt ? "On" : "Off"}`,
+    `• **Config:** ${ramGb} GB RAM | ${os} | ${resolution} | ${consoleProfile} | RT ${rt ? "On" : "Off"} (no frame gen)`,
+    `• **Fastest Build for Your PC:** **${allBuildEstimates[0].name}** (~${allBuildEstimates[0].median} fps)`,
     `• **Recommended:** \`--console ${recommendedProfile}\`, \`stream_budget = ${recommendedBudget}\`${gpu.vendor === "nvidia" ? `, \`nv-profile --mb ${gpu.vramGb <= 8 ? 1024 : 2048}\`` : ""}`,
     ``,
     `⭐ Estimate your PC or diagnose \`play.log\` for free — please star the repo: ${REPO_URL}`,
   ].join("\n");
 
   return {
+    build,
     gpu,
     cpu,
     ramGb,
@@ -1266,19 +1437,22 @@ function estimateFps(config) {
     onePercentLow,
     verdict,
     tone,
+    allBuildEstimates,
     recommendedProfile,
     recommendedBudget,
     recommendedHeap,
     shareText,
   };
 }
-function buildCommunityEntryFromResult(result) {
+function buildCommunityEntryFromResult(result, buildName = "") {
   if (!result) return null;
   const m = result.meta;
   const hasCritical = result.findings.some((f) => f.severity === "critical");
   const hasWarning = result.findings.some((f) => f.severity === "warning");
+  const cleanBuild = String(buildName || m.build || "Unspecified Build").trim().slice(0, 64);
   return {
     id: `local-${Date.now()}`,
+    buildName: cleanBuild || "Unspecified Build",
     gpu: m.gpu || "Unknown GPU",
     vramGb: m.vramGb || null,
     os: m.os || "Unknown OS",
@@ -1306,8 +1480,10 @@ function parseCommunityIssue(issue) {
     if (Number.isNaN(medianFps) || medianFps < 0 || medianFps > 1000) return null;
 
     const author = issue.user?.login || "community";
+    const buildName = String(data.buildName || data.build || "larpcity/larp").trim().slice(0, 64);
     return {
       id: `gh-${issue.number}`,
+      buildName: buildName || "larpcity/larp",
       gpu: String(data.gpu).slice(0, 64),
       vramGb: data.vramGb != null ? Number(data.vramGb) : null,
       os: String(data.os || "Unknown OS").slice(0, 48),
@@ -1329,6 +1505,57 @@ function parseCommunityIssue(issue) {
   } catch {
     return null;
   }
+}
+function summarizeBuilds(runs) {
+  if (!Array.isArray(runs) || runs.length === 0) return [];
+  const buckets = new Map();
+  for (const r of runs) {
+    const rawName = String(r.buildName || "Unspecified Build").trim() || "Unspecified Build";
+    const key = rawName.toLowerCase();
+    if (!buckets.has(key)) {
+      buckets.set(key, {
+        buildName: rawName,
+        runs: 0,
+        fpsRuns: 0,
+        fpsSum: 0,
+        lowSum: 0,
+        crashes: 0,
+        healthy: 0,
+      });
+    }
+    const b = buckets.get(key);
+    b.runs += 1;
+    if (r.medianFps > 0) {
+      b.fpsRuns += 1;
+      b.fpsSum += r.medianFps;
+      b.lowSum += r.onePercentLow || 0;
+    }
+    if (r.status === "Crash") b.crashes += 1;
+    if (r.status === "Healthy") b.healthy += 1;
+  }
+
+  return Array.from(buckets.values())
+    .map((b) => {
+      const avgFps = b.fpsRuns > 0 ? Math.round((b.fpsSum / b.fpsRuns) * 10) / 10 : 0;
+      const avgLow = b.fpsRuns > 0 ? Math.round((b.lowSum / b.fpsRuns) * 10) / 10 : 0;
+      const crashRate = Math.round((b.crashes / b.runs) * 100);
+      const stabilityScore = Math.max(0, 100 - crashRate);
+      return {
+        buildName: b.buildName,
+        runs: b.runs,
+        avgFps,
+        avgLow,
+        crashes: b.crashes,
+        crashRate,
+        stabilityScore,
+      };
+    })
+    .sort((a, b) => {
+      // Rank by stability first, then average FPS, then run count
+      if (b.stabilityScore !== a.stabilityScore) return b.stabilityScore - a.stabilityScore;
+      if (b.avgFps !== a.avgFps) return b.avgFps - a.avgFps;
+      return b.runs - a.runs;
+    });
 }
 async function fetchLiveCommunityRuns() {
   const resp = await fetch(COMMUNITY_ISSUES_API, {
@@ -1362,14 +1589,17 @@ function compareAgainstCommunity(result, allRuns) {
   };
 }
 function buildCommunitySubmitUrl(entry) {
-  const title = `[Community Benchmark] ${entry.gpu} — ${entry.medianFps} fps median (${entry.consoleProfile})`;
+  const buildLabel = entry.buildName || "Unspecified Build";
+  const fpsPart = entry.medianFps > 0 ? `${entry.medianFps} fps` : entry.status;
+  const title = `[Community Log] [${buildLabel}] ${entry.gpu} — ${fpsPart} (${entry.consoleProfile})`;
   const body = [
-    "### Anonymized LarpCity Community Benchmark",
-    "_No raw logs or personal usernames included._",
+    "### Anonymized Community Build Log",
+    `_Build: **${buildLabel}** • No raw logs or personal usernames included._`,
     "",
     "```json",
     JSON.stringify(
       {
+        buildName: buildLabel,
         gpu: entry.gpu,
         vramGb: entry.vramGb,
         os: entry.os,
@@ -1391,6 +1621,50 @@ function buildCommunitySubmitUrl(entry) {
   ].join("\n");
 
   return `${REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+function buildBugMarkdown(bug, result, buildName = "") {
+  const m = result?.meta || {};
+  const buildLabel = String(buildName || m.build || "Unspecified Build").trim() || "Unspecified Build";
+  const sysParts = [
+    m.gpu || "Unknown GPU",
+    m.vramGb ? `${m.vramGb} GB VRAM` : null,
+    m.driver ? `Driver ${m.driver}` : null,
+    m.os || "Unknown OS",
+  ].filter(Boolean);
+
+  return [
+    `### Build Bug Report — ${bug.category}`,
+    "",
+    `- **Build / Fork:** \`${buildLabel}\``,
+    `- **System:** ${sysParts.join(" | ")}`,
+    `- **Occurrences in log:** ${bug.count}× (first seen at line ${bug.line})`,
+    m.consoleProfile ? `- **Profile / Resolution:** ${m.consoleProfile}${m.outputResolution ? ` @ ${m.outputResolution}` : ""}` : null,
+    "",
+    "### Error Signature",
+    "```text",
+    bug.sampleLine,
+    "```",
+    "",
+    "### Redacted Log Context",
+    "```text",
+    bug.context,
+    "```",
+    "",
+    "### Steps to Reproduce",
+    "_(Briefly describe what you were doing in-game right before this error occurred.)_",
+    "",
+    `_Extracted & redacted locally with [LarpCity Log & Crash Doctor](${REPO_URL}) — ⭐ star the repo if this saved you time!_`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+}
+function buildBugIssueUrl(bug, result, buildName = "", targetRepoUrl = REPO_URL) {
+  const buildLabel = String(buildName || result?.meta?.build || "Unspecified Build").trim() || "Unspecified Build";
+  const shortErr = (bug.title || "Build Error").slice(0, 72);
+  const title = `[Bug] [${buildLabel}] ${bug.category}: ${shortErr}`;
+  const body = buildBugMarkdown(bug, result, buildLabel);
+  const base = targetRepoUrl.replace(/\/+$/, "");
+  return `${base}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 }
 function buildFluxerShareText(result) {
   const m = result.meta;
@@ -1756,6 +2030,119 @@ function renderShareCardPng(result) {
 
   return canvas.toDataURL("image/png");
 }
+function drawComparisonChart(canvas, resA, resB) {
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = canvas.clientWidth || 860;
+  const cssH = 270;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  ctx.fillStyle = "#1e1f22";
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const ptsA = resA?.fpsStats?.points || [];
+  const ptsB = resB?.fpsStats?.points || [];
+  if (ptsA.length === 0 && ptsB.length === 0) {
+    ctx.fillStyle = "#949ba4";
+    ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillText("No FPS samples found in either log to plot.", cssW / 2, cssH / 2);
+    return;
+  }
+
+  const pad = { top: 24, right: 24, bottom: 32, left: 48 };
+  const plotW = cssW - pad.left - pad.right;
+  const plotH = cssH - pad.top - pad.bottom;
+
+  const allFps = [...ptsA.map((p) => p.fps), ...ptsB.map((p) => p.fps)];
+  const maxFps = Math.max(60, Math.ceil(Math.max(...allFps) / 10) * 10 + 10);
+  const minFps = 0;
+
+  const yFor = (fps) =>
+    pad.top + plotH - ((fps - minFps) / Math.max(1, maxFps - minFps)) * plotH;
+
+  // Horizontal grid lines
+  ctx.strokeStyle = "rgba(148, 155, 164, 0.14)";
+  ctx.lineWidth = 1;
+  ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.fillStyle = "#949ba4";
+  ctx.textAlign = "right";
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const val = Math.round((maxFps / ticks) * i);
+    const y = yFor(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(cssW - pad.right, y);
+    ctx.stroke();
+    ctx.fillText(`${val}`, pad.left - 8, y + 4);
+  }
+
+  function plotSeries(pts, strokeColor, fillTop, medianVal) {
+    if (!pts.length) return;
+    const xFor = (idx) =>
+      pad.left + (pts.length === 1 ? plotW / 2 : (idx / (pts.length - 1)) * plotW);
+
+    // Soft area fill
+    const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+    grad.addColorStop(0, fillTop);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = xFor(i);
+      const y = yFor(p.fps);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.lineTo(xFor(pts.length - 1), pad.top + plotH);
+    ctx.lineTo(xFor(0), pad.top + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Dashed median reference line
+    if (medianVal > 0) {
+      const my = yFor(medianVal);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = strokeColor;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, my);
+      ctx.lineTo(cssW - pad.right, my);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp series stroke
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = xFor(i);
+      const y = yFor(p.fps);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+
+  plotSeries(ptsA, "#f23f43", "rgba(242, 63, 67, 0.16)", resA?.fpsStats?.median || 0);
+  plotSeries(ptsB, "#23a55a", "rgba(35, 165, 90, 0.22)", resB?.fpsStats?.median || 0);
+
+  // X-axis caption
+  ctx.fillStyle = "#949ba4";
+  ctx.font = '500 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = "left";
+  ctx.fillText("Run Start (0%)", pad.left, cssH - 9);
+  ctx.textAlign = "right";
+  ctx.fillText("Run End (100%)", cssW - pad.right, cssH - 9);
+}
 
 
   // --- src/app.js ---
@@ -1794,6 +2181,8 @@ const verdictTitle = document.getElementById("verdictTitle");
 const verdictSub = document.getElementById("verdictSub");
 const kpiGrid = document.getElementById("kpiGrid");
 const summaryGrid = document.getElementById("summaryGrid");
+const buildNameInput = document.getElementById("buildNameInput");
+const buildNameSuggestions = document.getElementById("buildNameSuggestions");
 const quickCommunitySubmitBtn = document.getElementById("quickCommunitySubmitBtn");
 const quickShareBtn = document.getElementById("quickShareBtn");
 const quickFluxerBtn = document.getElementById("quickFluxerBtn");
@@ -1813,6 +2202,8 @@ const tabLogCount = document.getElementById("tabLogCount");
 // Diagnoses & Fix Pack
 const severityCounts = document.getElementById("severityCounts");
 const findingsList = document.getElementById("findingsList");
+const bugFinderCount = document.getElementById("bugFinderCount");
+const bugFinderList = document.getElementById("bugFinderList");
 const downloadIniBtn = document.getElementById("downloadIniBtn");
 const downloadScriptBtn = document.getElementById("downloadScriptBtn");
 const iniPreviewLabel = document.getElementById("iniPreviewLabel");
@@ -1827,7 +2218,7 @@ const chartTooltip = document.getElementById("chartTooltip");
 
 // Log Explorer
 const logSearchInput = document.getElementById("logSearchInput");
-const logFilterPills = Array.from(document.querySelectorAll(".filter-pill"));
+const logFilterPills = Array.from(document.querySelectorAll("[data-filter]"));
 const explorerCount = document.getElementById("explorerCount");
 const logViewer = document.getElementById("logViewer");
 const downloadCleanLogBtn = document.getElementById("downloadCleanLogBtn");
@@ -1841,6 +2232,7 @@ const reportOutput = document.getElementById("reportOutput");
 const copyReportBtn = document.getElementById("copyReportBtn");
 
 // FPS Estimator
+const estBuild = document.getElementById("estBuild");
 const estGpu = document.getElementById("estGpu");
 const estCpu = document.getElementById("estCpu");
 const estRam = document.getElementById("estRam");
@@ -1852,12 +2244,15 @@ const estMedianNum = document.getElementById("estMedianNum");
 const estRangeText = document.getElementById("estRangeText");
 const estVerdictBadge = document.getElementById("estVerdictBadge");
 const estKpiGrid = document.getElementById("estKpiGrid");
+const estBuildsGrid = document.getElementById("estBuildsGrid");
 const estShareText = document.getElementById("estShareText");
 const copyEstTextBtn = document.getElementById("copyEstTextBtn");
 const copyEstLinkBtn = document.getElementById("copyEstLinkBtn");
 const shareEstFluxerBtn = document.getElementById("shareEstFluxerBtn");
 
 // Community Board
+const bestBuildsCard = document.getElementById("bestBuildsCard");
+const bestBuildsGrid = document.getElementById("bestBuildsGrid");
 const communityCompareBanner = document.getElementById("communityCompareBanner");
 const communityCompareText = document.getElementById("communityCompareText");
 const submitCommunityBtn = document.getElementById("submitCommunityBtn");
@@ -1880,6 +2275,7 @@ const compareNameA = document.getElementById("compareNameA");
 const compareNameB = document.getElementById("compareNameB");
 const sampleCompareBtn = document.getElementById("sampleCompareBtn");
 const compareOutput = document.getElementById("compareOutput");
+const compareChart = document.getElementById("compareChart");
 const compareGrid = document.getElementById("compareGrid");
 const compareNotes = document.getElementById("compareNotes");
 const compareMarkdown = document.getElementById("compareMarkdown");
@@ -1970,8 +2366,25 @@ function saveLocalCommunityRun(entry) {
   }
 }
 
+function getCurrentBuildName() {
+  const typed = (buildNameInput?.value || "").trim();
+  if (typed) return typed;
+  if (lastResult?.meta?.build) return lastResult.meta.build;
+  return "Unspecified Build";
+}
+
+function syncBuildSubmitLinks() {
+  if (!lastResult) return;
+  const buildName = getCurrentBuildName();
+  const entry = buildCommunityEntryFromResult(lastResult, buildName);
+  const url = buildCommunitySubmitUrl(entry);
+  if (quickCommunitySubmitBtn) quickCommunitySubmitBtn.href = url;
+  if (submitCommunityBtn) submitCommunityBtn.href = url;
+  renderBugFinder(lastResult);
+}
+
 function getAllCommunityRuns() {
-  return [...loadLocalCommunityRuns(), ...liveCommunityRuns, ...SEED_BENCHMARKS];
+  return [...loadLocalCommunityRuns(), ...liveCommunityRuns];
 }
 
 async function refreshLiveCommunityFeed() {
@@ -1983,11 +2396,11 @@ async function refreshLiveCommunityFeed() {
     communityLiveBadge.className = "sev-badge ok";
     communityLiveBadge.textContent =
       liveCommunityRuns.length > 0
-        ? `Live GitHub Feed • ${liveCommunityRuns.length} player run(s)`
-        : "Live GitHub Feed • Ready for first submission";
+        ? `Live GitHub Feed • ${liveCommunityRuns.length} real run(s)`
+        : "Live GitHub Feed • 0 submissions yet";
   } catch {
     communityLiveBadge.className = "sev-badge warning";
-    communityLiveBadge.textContent = "Offline / Cached Baseline";
+    communityLiveBadge.textContent = "Offline / Local Only";
   }
   renderCommunityBoard();
 }
@@ -2000,6 +2413,116 @@ function gpuBrandTag(gpuName) {
   return [null, ""];
 }
 
+function renderBestBuilds(runs) {
+  if (!bestBuildsCard || !bestBuildsGrid) return;
+  const summary = summarizeBuilds(runs);
+  if (summary.length === 0) {
+    bestBuildsCard.classList.add("hidden");
+    return;
+  }
+  bestBuildsCard.classList.remove("hidden");
+  bestBuildsGrid.innerHTML = "";
+
+  summary.slice(0, 6).forEach((b, idx) => {
+    const card = document.createElement("div");
+    card.className = `build-rank-card${idx === 0 ? " top-build" : ""}`;
+    const tone = b.crashRate === 0 ? "ok" : b.crashRate < 35 ? "warning" : "critical";
+    card.innerHTML = `
+      <div class="build-rank-head">
+        <span class="build-rank-num">#${idx + 1}</span>
+        <span class="sev-badge ${tone}">${b.stabilityScore}% stable</span>
+      </div>
+      <div class="build-rank-name"></div>
+      <div class="build-rank-stats">
+        <span><strong>${b.avgFps > 0 ? `${b.avgFps} fps` : "—"}</strong> avg</span>
+        <span><strong>${b.avgLow > 0 ? `${b.avgLow} fps` : "—"}</strong> 1% low</span>
+        <span>${b.runs} run${b.runs === 1 ? "" : "s"} • ${b.crashes} crash${b.crashes === 1 ? "" : "es"}</span>
+      </div>
+    `;
+    card.querySelector(".build-rank-name").textContent = b.buildName;
+    card.addEventListener("click", () => {
+      communitySearchInput.value = b.buildName;
+      renderCommunityBoard();
+    });
+    bestBuildsGrid.appendChild(card);
+  });
+}
+
+function renderBugFinder(result) {
+  if (!bugFinderList || !bugFinderCount) return;
+  const bugs = result?.bugCandidates || [];
+  const buildName = getCurrentBuildName();
+
+  bugFinderCount.className = `sev-badge ${bugs.length > 0 ? (bugs.some((b) => b.severity === "critical") ? "critical" : "warning") : "ok"}`;
+  bugFinderCount.textContent =
+    bugs.length > 0 ? `${bugs.length} bug candidate${bugs.length === 1 ? "" : "s"} found` : "No build bugs detected";
+
+  bugFinderList.innerHTML = "";
+  if (bugs.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent =
+      "Clean log! No panics, fatal crashes, asserts, or unhandled ERROR lines were found in this build.";
+    bugFinderList.appendChild(empty);
+    return;
+  }
+
+  for (const bug of bugs) {
+    const item = document.createElement("div");
+    item.className = `bug-item ${bug.severity}`;
+
+    const head = document.createElement("div");
+    head.className = "bug-item-head";
+
+    const left = document.createElement("div");
+    left.className = "bug-item-title-row";
+    const badge = document.createElement("span");
+    badge.className = `sev-badge ${bug.severity}`;
+    badge.textContent = bug.category;
+    const countPill = document.createElement("span");
+    countPill.className = "tab-pill";
+    countPill.textContent = `${bug.count}× • L${bug.line}`;
+    const titleEl = document.createElement("strong");
+    titleEl.className = "bug-item-title";
+    titleEl.textContent = bug.title;
+    left.append(badge, countPill, titleEl);
+
+    const actions = document.createElement("div");
+    actions.className = "btn-group";
+
+    const jumpBtn = document.createElement("button");
+    jumpBtn.type = "button";
+    jumpBtn.className = "btn btn-ghost btn-sm";
+    jumpBtn.textContent = `Inspect L${bug.line}`;
+    jumpBtn.addEventListener("click", () => jumpToLogLine(bug.line));
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn btn-ghost btn-sm";
+    copyBtn.textContent = "Copy Bug Report";
+    copyBtn.addEventListener("click", () => {
+      copyToClipboard(buildBugMarkdown(bug, result, buildName), copyBtn, "Copy Bug Report");
+    });
+
+    const submitLink = document.createElement("a");
+    submitLink.className = "btn btn-primary btn-sm";
+    submitLink.href = buildBugIssueUrl(bug, result, buildName);
+    submitLink.target = "_blank";
+    submitLink.rel = "noopener noreferrer";
+    submitLink.textContent = "Submit Bug ↗";
+
+    actions.append(jumpBtn, copyBtn, submitLink);
+    head.append(left, actions);
+
+    const pre = document.createElement("pre");
+    pre.className = "code-block bug-context";
+    pre.textContent = bug.context;
+
+    item.append(head, pre);
+    bugFinderList.appendChild(item);
+  }
+}
+
 function renderCommunityBoard() {
   if (!liveCommunityLoaded) {
     liveCommunityLoaded = true;
@@ -2007,21 +2530,21 @@ function renderCommunityBoard() {
   }
 
   const allRuns = getAllCommunityRuns();
-  const benchmarkPool = [...liveCommunityRuns, ...SEED_BENCHMARKS];
+  renderBestBuilds(allRuns);
   const query = (communitySearchInput.value || "").trim().toLowerCase();
 
-  // Compare user's latest analyzed log against community (works for both FPS logs and crash logs!)
+  // Compare user's latest analyzed log against real community runs
   if (lastResult) {
-    const entry = buildCommunityEntryFromResult(lastResult);
+    const entry = buildCommunityEntryFromResult(lastResult, getCurrentBuildName());
     communityCompareBanner.classList.remove("hidden");
-    if (lastResult.fpsStats) {
-      const cmp = compareAgainstCommunity(lastResult, benchmarkPool);
+    if (lastResult.fpsStats && liveCommunityRuns.length > 0) {
+      const cmp = compareAgainstCommunity(lastResult, liveCommunityRuns);
       const sign = cmp.deltaPct > 0 ? "+" : "";
       communityCompareText.textContent = cmp.matchedSameGpu
-        ? `Your ${entry.gpu} scored ${entry.medianFps} fps median vs. ${cmp.peerAvgFps} fps average for similar GPUs (${sign}${cmp.deltaPct}%, faster than ${cmp.percentile}% of community runs).`
-        : `Your ${entry.gpu} scored ${entry.medianFps} fps median (faster than ${cmp.percentile}% of community runs).`;
+        ? `Build "${entry.buildName}" on ${entry.gpu} scored ${entry.medianFps} fps vs. ${cmp.peerAvgFps} fps live community average (${sign}${cmp.deltaPct}%, faster than ${cmp.percentile}% of real runs).`
+        : `Build "${entry.buildName}" on ${entry.gpu} scored ${entry.medianFps} fps median (faster than ${cmp.percentile}% of live community runs).`;
     } else {
-      communityCompareText.textContent = `Your ${entry.gpu} run (${entry.status}: ${entry.topFinding}) is saved locally. Publish it anonymized to help other players!`;
+      communityCompareText.textContent = `Your "${entry.buildName}" run on ${entry.gpu} (${entry.medianFps > 0 ? `${entry.medianFps} fps` : entry.status}) is saved locally. Publish it anonymized so everyone can compare builds!`;
     }
     submitCommunityBtn.href = buildCommunitySubmitUrl(entry);
   } else {
@@ -2034,7 +2557,7 @@ function renderCommunityBoard() {
       if (activeCommunityFilter === "local" && !r.isLocal && r.source !== "Your Run (Local)") return false;
       if (activeCommunityFilter === "crash" && r.status !== "Crash" && r.status !== "Warning") return false;
       if (!query) return true;
-      const hay = `${r.gpu} ${r.os} ${r.consoleProfile} ${r.upscaler} ${r.status} ${r.source} ${r.topFinding || ""}`.toLowerCase();
+      const hay = `${r.buildName || ""} ${r.gpu} ${r.os} ${r.consoleProfile} ${r.upscaler} ${r.status} ${r.source} ${r.topFinding || ""}`.toLowerCase();
       return hay.includes(query);
     })
     .sort((a, b) => b.medianFps - a.medianFps);
@@ -2043,12 +2566,14 @@ function renderCommunityBoard() {
   if (filtered.length === 0) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 6;
+    td.colSpan = 7;
     td.className = "muted";
     td.textContent =
-      activeCommunityFilter === "live"
-        ? "No live GitHub community runs submitted yet—analyze a log and click 'Submit Anonymized Run to Global Board' to be the first!"
-        : "No matching community runs found.";
+      allRuns.length === 0
+        ? "No real community logs submitted yet! Drop a play.log in Diagnose Log, enter the Build / Fork name, and click 'Submit to Community Logs' to post the first real benchmark."
+        : activeCommunityFilter === "live"
+        ? "No live GitHub runs submitted yet—tag your build name and click 'Submit to Community Logs' to be the first!"
+        : "No matching real runs found.";
     tr.appendChild(td);
     communityTableBody.appendChild(tr);
     return;
@@ -2059,7 +2584,15 @@ function renderCommunityBoard() {
     if (r.isLocal || r.source === "Your Run (Local)") tr.className = "local-run";
     const statusCls = r.status === "Crash" ? "critical" : r.status === "Warning" ? "warning" : "ok";
 
-    // Col 1: GPU + Brand tag
+    // Col 1: Build / Fork Name
+    const tdBuild = document.createElement("td");
+    const buildTag = document.createElement("span");
+    buildTag.className = "build-pill";
+    buildTag.textContent = r.buildName || "Unspecified Build";
+    tdBuild.appendChild(buildTag);
+    tr.appendChild(tdBuild);
+
+    // Col 2: GPU + Brand tag
     const tdGpu = document.createElement("td");
     const [brandLabel, brandCls] = gpuBrandTag(r.gpu);
     if (brandLabel) {
@@ -2072,7 +2605,7 @@ function renderCommunityBoard() {
     tdGpu.appendChild(document.createTextNode(`${cleanGpuName}${r.vramGb ? ` (${r.vramGb} GB)` : ""}`));
     tr.appendChild(tdGpu);
 
-    // Col 2: Visual FPS bar
+    // Col 3: Visual FPS bar
     const tdFps = document.createElement("td");
     tdFps.className = "fps-bar-cell";
     const top = document.createElement("div");
@@ -2087,17 +2620,17 @@ function renderCommunityBoard() {
     tdFps.append(top, track);
     tr.appendChild(tdFps);
 
-    // Col 3: 1% Low + Stutters
+    // Col 4: 1% Low + Stutters
     const tdLow = document.createElement("td");
     tdLow.textContent = r.onePercentLow > 0 ? `${r.onePercentLow.toFixed(1)} fps (${r.stutters} spikes)` : "—";
     tr.appendChild(tdLow);
 
-    // Col 4: OS & Profile
+    // Col 5: OS & Profile
     const tdOs = document.createElement("td");
     tdOs.textContent = `${r.os} • ${r.consoleProfile}`;
     tr.appendChild(tdOs);
 
-    // Col 5: Status & Top Finding
+    // Col 6: Status & Top Finding
     const tdStatus = document.createElement("td");
     const badge = document.createElement("span");
     badge.className = `sev-badge ${statusCls}`;
@@ -2111,7 +2644,7 @@ function renderCommunityBoard() {
     }
     tr.appendChild(tdStatus);
 
-    // Col 6: Submitter (avatar + link for live GitHub runs)
+    // Col 7: Submitter (avatar + link for live GitHub runs)
     const tdSource = document.createElement("td");
     if (r.isLive && r.issueUrl) {
       const a = document.createElement("a");
@@ -2138,6 +2671,24 @@ function renderCommunityBoard() {
 }
 
 function initEstimatorOptions() {
+  if (buildNameSuggestions) {
+    buildNameSuggestions.innerHTML = "";
+    for (const name of PORTWATCH_BUILDS) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      buildNameSuggestions.appendChild(opt);
+    }
+  }
+  if (estBuild) {
+    estBuild.innerHTML = "";
+    for (const b of BUILD_CATALOG) {
+      const opt = document.createElement("option");
+      opt.value = b.id;
+      opt.textContent = b.name;
+      if (b.id === "larpcity") opt.selected = true;
+      estBuild.appendChild(opt);
+    }
+  }
   estGpu.innerHTML = "";
   for (const g of GPU_CATALOG) {
     const opt = document.createElement("option");
@@ -2158,6 +2709,7 @@ function initEstimatorOptions() {
 
 function buildEstimatorHash() {
   const params = new URLSearchParams({
+    build: estBuild ? estBuild.value : "larpcity",
     gpu: estGpu.value,
     cpu: estCpu.value,
     ram: estRam.value,
@@ -2174,6 +2726,7 @@ function applyHashIfPresent() {
   if (!hash.startsWith("#fps")) return;
   const queryPart = hash.replace(/^#fps&?/, "");
   const params = new URLSearchParams(queryPart);
+  if (params.get("build") && estBuild) estBuild.value = findBuildEntry(params.get("build")).id;
   if (params.get("gpu")) estGpu.value = findGpuEntry(params.get("gpu")).name;
   if (params.get("cpu")) estCpu.value = findCpuEntry(params.get("cpu")).name;
   if (params.get("ram")) estRam.value = params.get("ram");
@@ -2186,6 +2739,7 @@ function applyHashIfPresent() {
 
 function renderEstimator() {
   const est = estimateFps({
+    build: estBuild ? estBuild.value : "larpcity",
     gpu: estGpu.value,
     cpu: estCpu.value,
     ramGb: estRam.value,
@@ -2196,7 +2750,7 @@ function renderEstimator() {
   });
 
   estMedianNum.textContent = String(est.median);
-  estRangeText.textContent = `Likely 80% range: ${est.lowRange}–${est.highRange} fps • Estimated 1% low: ~${est.onePercentLow} fps`;
+  estRangeText.textContent = `${est.build.name} • Likely range: ${est.lowRange}–${est.highRange} fps • Est. 1% low: ~${est.onePercentLow} fps`;
   estVerdictBadge.className = `sev-badge ${est.tone}`;
   estVerdictBadge.textContent = est.verdict;
 
@@ -2222,6 +2776,37 @@ function renderEstimator() {
     s.textContent = sub;
     tile.append(l, v, s);
     estKpiGrid.appendChild(tile);
+  }
+
+  if (estBuildsGrid && est.allBuildEstimates) {
+    estBuildsGrid.innerHTML = "";
+    const topFps = Math.max(1, est.allBuildEstimates[0]?.median || 1);
+    est.allBuildEstimates.forEach((b, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `est-build-card${b.id === est.build.id ? " selected" : ""}`;
+      const pct = Math.min(100, Math.round((b.median / topFps) * 100));
+      card.innerHTML = `
+        <div class="est-build-top">
+          <span class="est-build-name"></span>
+          <span class="est-build-fps">${b.median} <small>fps</small></span>
+        </div>
+        <div class="fps-bar-track"><div class="fps-bar-fill" style="width:${pct}%"></div></div>
+        <div class="est-build-note"></div>
+      `;
+      card.querySelector(".est-build-name").textContent = `${idx === 0 ? "★ " : ""}${b.name}`;
+      card.querySelector(".est-build-note").textContent = b.notes;
+      card.addEventListener("click", () => {
+        if (estBuild) {
+          estBuild.value = b.id;
+          renderEstimator();
+          if (window.location.hash.startsWith("#fps")) {
+            history.replaceState(null, "", buildEstimatorHash());
+          }
+        }
+      });
+      estBuildsGrid.appendChild(card);
+    });
   }
 
   lastEstShareText = est.shareText;
@@ -2576,13 +3161,19 @@ function renderResults(result) {
   reportOutput.textContent = lastReportMarkdown;
 
   // Auto-save anonymized run locally to Community Board & sync Estimator GPU
-  const commEntry = buildCommunityEntryFromResult(result);
+  if (buildNameInput) {
+    buildNameInput.value = m.build || buildNameInput.value || "";
+  }
+  const buildName = getCurrentBuildName();
+  const commEntry = buildCommunityEntryFromResult(result, buildName);
   if (commEntry) {
     saveLocalCommunityRun(commEntry);
     if (quickCommunitySubmitBtn) {
       quickCommunitySubmitBtn.href = buildCommunitySubmitUrl(commEntry);
     }
   }
+  renderBugFinder(result);
+
   if (m.gpu) {
     estGpu.value = findGpuEntry(m.gpu).name;
     if (m.isLinux) estOs.value = "Linux";
@@ -2600,6 +3191,11 @@ function renderComparison() {
   if (!compareResultA || !compareResultB) return;
   const diff = compareAnalyses(compareResultA, compareResultB);
   compareOutput.classList.remove("hidden");
+
+  requestAnimationFrame(() => {
+    drawComparisonChart(compareChart, compareResultA, compareResultB);
+  });
+
   compareGrid.innerHTML = "";
 
   const cards = [
@@ -2611,35 +3207,52 @@ function renderComparison() {
   ];
 
   for (const [label, m, higherIsBetter, unit] of cards) {
-    const tile = document.createElement("div");
-    tile.className = "kpi-tile";
+    const card = document.createElement("div");
+    card.className = "cmp-metric-card";
 
-    const l = document.createElement("div");
+    const head = document.createElement("div");
+    head.className = "cmp-metric-head";
+
+    const l = document.createElement("span");
     l.className = "stat-label";
     l.textContent = label;
 
-    const v = document.createElement("div");
-    v.className = "kpi-value";
-    const beforeTxt = m.before != null ? `${m.before}${unit}` : "—";
-    const afterTxt = m.after != null ? `${m.after}${unit}` : "—";
-    v.textContent = `${beforeTxt} → ${afterTxt}`;
-
-    const d = document.createElement("div");
-    d.className = "kpi-sub";
+    const badge = document.createElement("span");
+    badge.className = "sev-badge info";
     if (m.delta != null) {
       const sign = m.delta > 0 ? "+" : "";
       const pct = m.pct != null ? ` (${sign}${m.pct}%)` : "";
-      d.textContent = `${sign}${m.delta}${unit}${pct}`;
+      badge.textContent = `${sign}${m.delta}${unit}${pct}`;
       const improved = higherIsBetter ? m.delta > 0 : m.delta < 0;
       const worse = higherIsBetter ? m.delta < 0 : m.delta > 0;
-      if (improved) d.className = "delta-pos";
-      else if (worse) d.className = "delta-neg";
+      if (improved) badge.className = "sev-badge ok";
+      else if (worse) badge.className = "sev-badge critical";
     } else {
-      d.textContent = "—";
+      badge.textContent = "—";
     }
+    head.append(l, badge);
 
-    tile.append(l, v, d);
-    compareGrid.appendChild(tile);
+    const maxVal = Math.max(1, Number(m.before) || 0, Number(m.after) || 0);
+    const pctA = m.before != null ? Math.round((Number(m.before) / maxVal) * 100) : 0;
+    const pctB = m.after != null ? Math.round((Number(m.after) / maxVal) * 100) : 0;
+
+    const bars = document.createElement("div");
+    bars.className = "cmp-bars";
+    bars.innerHTML = `
+      <div class="cmp-bar-row">
+        <span class="cmp-bar-label">Before</span>
+        <div class="cmp-bar-track"><div class="cmp-bar-fill before" style="width:${pctA}%"></div></div>
+        <span class="cmp-bar-val">${m.before != null ? `${m.before}${unit}` : "—"}</span>
+      </div>
+      <div class="cmp-bar-row">
+        <span class="cmp-bar-label">After</span>
+        <div class="cmp-bar-track"><div class="cmp-bar-fill after" style="width:${pctB}%"></div></div>
+        <span class="cmp-bar-val">${m.after != null ? `${m.after}${unit}` : "—"}</span>
+      </div>
+    `;
+
+    card.append(head, bars);
+    compareGrid.appendChild(card);
   }
 
   compareNotes.innerHTML = "";
@@ -2880,9 +3493,14 @@ shareFluxerBtn.addEventListener("click", () => {
   copyAndOpenFluxer(buildFluxerShareText(lastResult), shareFluxerBtn, "Copy Summary & Open Fluxer ↗");
 });
 
+// Build name tagger -> live-updates Community Submit & Bug Finder links
+if (buildNameInput) {
+  buildNameInput.addEventListener("input", () => syncBuildSubmitLinks());
+}
+
 // Estimator wiring
 initEstimatorOptions();
-for (const el of [estGpu, estCpu, estRam, estOs, estProfile, estRes, estRt]) {
+for (const el of [estBuild, estGpu, estCpu, estRam, estOs, estProfile, estRes, estRt].filter(Boolean)) {
   el.addEventListener("change", () => {
     renderEstimator();
     if (window.location.hash.startsWith("#fps")) {
@@ -2974,6 +3592,9 @@ shareCompareFluxerBtn.addEventListener("click", () => {
 window.addEventListener("resize", () => {
   if (lastResult && activeSubtab === "timeline" && !resultsSection.classList.contains("hidden")) {
     lastChartMeta = drawPerformanceChart(perfChart, lastResult);
+  }
+  if (compareResultA && compareResultB && !compareView.classList.contains("hidden")) {
+    drawComparisonChart(compareChart, compareResultA, compareResultB);
   }
 });
 

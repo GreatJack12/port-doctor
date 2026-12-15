@@ -6,13 +6,16 @@ import vm from "node:vm";
 import { analyzeLogs, compareAnalyses, redactText } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 import {
+  PORTWATCH_BUILDS,
   SEED_BENCHMARKS,
+  buildBugIssueUrl,
   buildCommunityEntryFromResult,
   buildCommunitySubmitUrl,
   buildFluxerShareText,
   compareAgainstCommunity,
   estimateFps,
   parseCommunityIssue,
+  summarizeBuilds,
 } from "../src/community.js";
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
@@ -179,50 +182,92 @@ test("computes healthScore and classified redacted cleanLines for Log Explorer",
   assert.equal(cleanRes.healthScore.score, 100);
 });
 
-test("estimates PC FPS across GPU/CPU/RT/resolution and includes star-the-repo CTA", () => {
+test("estimates PC FPS calibrated to PortWatch Lab data across builds/GPU/CPU/RT and includes star CTA", () => {
   const base = estimateFps({
+    build: "larpcity",
     gpu: "RTX 4060",
     cpu: "Core i5-14400F",
     ramGb: 16,
     os: "Windows",
     rt: "off",
     consoleProfile: "series-s",
-    resolution: "1080p",
+    resolution: "1440p",
   });
   const rtOn = estimateFps({
+    build: "larpcity",
     gpu: "RTX 4060",
     cpu: "Core i5-14400F",
     ramGb: 16,
     os: "Windows",
     rt: "on",
     consoleProfile: "series-s",
-    resolution: "1080p",
+    resolution: "1440p",
   });
+  const vodka = estimateFps({
+    build: "vodka",
+    gpu: "RTX 4060",
+    cpu: "Core i5-14400F",
+    ramGb: 16,
+    os: "Windows",
+    rt: "off",
+    consoleProfile: "series-s",
+    resolution: "1440p",
+  });
+  assert.ok(base.median >= 15 && base.median <= 26, `expected realistic RTX 4060 1440p fps, got ${base.median}`);
   assert.ok(base.median > rtOn.median);
+  assert.ok(vodka.median > base.median);
   assert.ok(base.lowRange < base.median && base.highRange > base.median);
+  assert.ok(base.allBuildEstimates.length >= 6);
+  assert.ok(PORTWATCH_BUILDS.includes("LarpCity") && PORTWATCH_BUILDS.includes("vodka") && PORTWATCH_BUILDS.includes("larp-amd"));
   assert.match(base.shareText, /star the repo/i);
   assert.match(base.shareText, /GreatJack12\/port-doctor/);
 });
 
-test("compares analyzed log against community benchmarks and includes star CTA in all shared outputs", () => {
+test("keeps SEED_BENCHMARKS empty, tags buildName, ranks builds, and includes star CTA in shared outputs", () => {
+  assert.equal(SEED_BENCHMARKS.length, 0);
+
   const res = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaFixed.text }]);
-  const entry = buildCommunityEntryFromResult(res);
+  const entry = buildCommunityEntryFromResult(res, "vodka");
   assert.equal(entry.gpu, "NVIDIA GeForce RTX 4060");
+  assert.equal(entry.buildName, "vodka");
   assert.equal(entry.source, "Your Run (Local)");
 
-  const cmp = compareAgainstCommunity(res, SEED_BENCHMARKS);
+  const realPeers = [
+    { gpu: "NVIDIA GeForce RTX 4060", buildName: "LarpCity", medianFps: 21.0, onePercentLow: 14.0, status: "Healthy" },
+    { gpu: "NVIDIA GeForce RTX 4060", buildName: "vodka", medianFps: 25.0, onePercentLow: 17.0, status: "Healthy" },
+    { gpu: "NVIDIA GeForce RTX 4060", buildName: "LarpCity", medianFps: 0, onePercentLow: 0, status: "Crash" },
+  ];
+  const cmp = compareAgainstCommunity(res, realPeers);
   assert.equal(cmp.matchedSameGpu, true);
   assert.ok(cmp.percentile > 0);
 
+  const ranked = summarizeBuilds(realPeers);
+  assert.equal(ranked[0].buildName, "vodka");
+  assert.equal(ranked[0].stabilityScore, 100);
+  assert.equal(ranked[1].buildName, "LarpCity");
+  assert.equal(ranked[1].crashes, 1);
+
   const submitUrl = buildCommunitySubmitUrl(entry);
   assert.match(submitUrl, /GreatJack12\/port-doctor\/issues\/new/);
+  assert.match(submitUrl, /vodka/);
 
   const fluxerText = buildFluxerShareText(res);
   assert.match(fluxerText, /star the repo/i);
   assert.match(res.reportMarkdown, /star the repo/i);
 });
 
-test("parses live GitHub community benchmark issues and ignores non-benchmark issues/PRs", () => {
+test("extracts build bug candidates with redacted context and generates 1-click GitHub bug URLs", () => {
+  const crashRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaHeap.text }]);
+  assert.ok(crashRes.bugCandidates.length > 0);
+  const firstBug = crashRes.bugCandidates[0];
+  assert.ok(firstBug.line > 0);
+  assert.doesNotMatch(firstBug.context, /AlexGamer/);
+  const url = buildBugIssueUrl(firstBug, crashRes, "vodka");
+  assert.match(url, /GreatJack12\/port-doctor\/issues\/new/);
+  assert.match(url, /vodka/);
+});
+
+test("parses live GitHub community benchmark issues with buildName and ignores non-benchmark issues/PRs", () => {
   const valid = parseCommunityIssue({
     number: 7,
     html_url: "https://github.com/GreatJack12/port-doctor/issues/7",
@@ -232,13 +277,14 @@ test("parses live GitHub community benchmark issues and ignores non-benchmark is
       "### Anonymized LarpCity Benchmark Submission",
       "```json",
       JSON.stringify({
+        buildName: "larp-amd",
         gpu: "NVIDIA GeForce RTX 4070",
         vramGb: 12,
         os: "Windows 11",
         consoleProfile: "series-s",
         upscaler: "DLSS",
-        medianFps: 78.4,
-        onePercentLow: 55.2,
+        medianFps: 28.4,
+        onePercentLow: 19.2,
         stutters: 1,
         status: "Healthy",
         topFinding: "No Known Fatal Crash Signatures Found",
@@ -248,15 +294,16 @@ test("parses live GitHub community benchmark issues and ignores non-benchmark is
     ].join("\n"),
   });
   assert.equal(valid.id, "gh-7");
+  assert.equal(valid.buildName, "larp-amd");
   assert.equal(valid.gpu, "NVIDIA GeForce RTX 4070");
-  assert.equal(valid.medianFps, 78.4);
+  assert.equal(valid.medianFps, 28.4);
   assert.equal(valid.source, "@VicePlayer");
   assert.equal(valid.isLive, true);
   assert.equal(valid.issueUrl, "https://github.com/GreatJack12/port-doctor/issues/7");
 
   assert.equal(parseCommunityIssue({ number: 8, body: "Just a normal bug report" }), null);
   assert.equal(
-    parseCommunityIssue({ number: 9, pull_request: {}, body: "```json\n{\"gpu\":\"RTX 4060\",\"medianFps\":60}\n```" }),
+    parseCommunityIssue({ number: 9, pull_request: {}, body: "```json\n{\"gpu\":\"RTX 4060\",\"medianFps\":20}\n```" }),
     null
   );
 });
