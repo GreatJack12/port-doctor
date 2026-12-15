@@ -5,6 +5,14 @@ import path from "node:path";
 import vm from "node:vm";
 import { analyzeLogs, compareAnalyses, redactText } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
+import {
+  SEED_BENCHMARKS,
+  buildCommunityEntryFromResult,
+  buildCommunitySubmitUrl,
+  buildFluxerShareText,
+  compareAgainstCommunity,
+  estimateFps,
+} from "../src/community.js";
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
   const input = [
@@ -168,6 +176,49 @@ test("computes healthScore and classified redacted cleanLines for Log Explorer",
   const cleanRes = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaFixed.text }]);
   assert.equal(cleanRes.healthScore.tone, "ok");
   assert.equal(cleanRes.healthScore.score, 100);
+});
+
+test("estimates PC FPS across GPU/CPU/RT/resolution and includes star-the-repo CTA", () => {
+  const base = estimateFps({
+    gpu: "RTX 4060",
+    cpu: "Core i5-14400F",
+    ramGb: 16,
+    os: "Windows",
+    rt: "off",
+    consoleProfile: "series-s",
+    resolution: "1080p",
+  });
+  const rtOn = estimateFps({
+    gpu: "RTX 4060",
+    cpu: "Core i5-14400F",
+    ramGb: 16,
+    os: "Windows",
+    rt: "on",
+    consoleProfile: "series-s",
+    resolution: "1080p",
+  });
+  assert.ok(base.median > rtOn.median);
+  assert.ok(base.lowRange < base.median && base.highRange > base.median);
+  assert.match(base.shareText, /star the repo/i);
+  assert.match(base.shareText, /GreatJack12\/larp-doctor/);
+});
+
+test("compares analyzed log against community benchmarks and includes star CTA in all shared outputs", () => {
+  const res = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaFixed.text }]);
+  const entry = buildCommunityEntryFromResult(res);
+  assert.equal(entry.gpu, "NVIDIA GeForce RTX 4060");
+  assert.equal(entry.source, "Your Run (Local)");
+
+  const cmp = compareAgainstCommunity(res, SEED_BENCHMARKS);
+  assert.equal(cmp.matchedSameGpu, true);
+  assert.ok(cmp.percentile > 0);
+
+  const submitUrl = buildCommunitySubmitUrl(entry);
+  assert.match(submitUrl, /GreatJack12\/larp-doctor\/issues\/new/);
+
+  const fluxerText = buildFluxerShareText(res);
+  assert.match(fluxerText, /star the repo/i);
+  assert.match(res.reportMarkdown, /star the repo/i);
 });
 
 test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {

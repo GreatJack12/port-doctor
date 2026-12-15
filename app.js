@@ -965,7 +965,7 @@ function compareAnalyses(baseRes, nextRes) {
     resolvedIssues.length ? `**Resolved issues:** ${resolvedIssues.join("; ")}` : null,
     newIssues.length ? `**New issues:** ${newIssues.join("; ")}` : null,
     "",
-    "_Generated locally with [LarpCity Log & Crash Doctor](https://greatjack12.github.io/larp-doctor/)_",
+    "_Benchmarked locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this helped!_",
   ]
     .filter((l) => l !== null)
     .join("\n");
@@ -1017,6 +1017,8 @@ function buildIssueReport(meta, fpsStats, findings, files) {
     evidenceLines
       ? ["### Redacted Log Evidence", "```text", redactText(evidenceLines), "```"].join("\n")
       : null,
+    "",
+    "_Diagnosed locally with [LarpCity Log & Crash Doctor](https://github.com/GreatJack12/larp-doctor) — ⭐ please star the repo if this saved you time!_",
   ]
     .filter((line) => line !== null)
     .join("\n");
@@ -1086,6 +1088,274 @@ const SAMPLE_LOGS = {
 2026-12-14T14:28:15Z ERROR vkd3d: NVIDIA Xid 13 MMU fault on /home/player42/Games/Larp/bin/larp.exe`,
   },
 };
+
+
+  // --- src/community.js ---
+// Community Benchmarks & PC FPS Estimator
+// 100% local & privacy-first (localStorage for your own runs + 1-click GitHub Issue submission for global sharing).
+const REPO_URL = "https://github.com/GreatJack12/larp-doctor";
+const FLUXER_URL = "https://fluxer.gg/AIsq2bg7";
+const GPU_CATALOG = [
+  { name: "NVIDIA GeForce RTX 5090", vendor: "nvidia", vramGb: 32, score: 2.35 },
+  { name: "NVIDIA GeForce RTX 5080", vendor: "nvidia", vramGb: 16, score: 1.85 },
+  { name: "NVIDIA GeForce RTX 5070 Ti", vendor: "nvidia", vramGb: 16, score: 1.58 },
+  { name: "NVIDIA GeForce RTX 5070", vendor: "nvidia", vramGb: 12, score: 1.32 },
+  { name: "NVIDIA GeForce RTX 4090", vendor: "nvidia", vramGb: 24, score: 2.05 },
+  { name: "NVIDIA GeForce RTX 4080 Super", vendor: "nvidia", vramGb: 16, score: 1.65 },
+  { name: "NVIDIA GeForce RTX 4070 Ti Super", vendor: "nvidia", vramGb: 16, score: 1.44 },
+  { name: "NVIDIA GeForce RTX 4070 Super", vendor: "nvidia", vramGb: 12, score: 1.28 },
+  { name: "NVIDIA GeForce RTX 4070", vendor: "nvidia", vramGb: 12, score: 1.15 },
+  { name: "NVIDIA GeForce RTX 4060 Ti 16GB", vendor: "nvidia", vramGb: 16, score: 1.02 },
+  { name: "NVIDIA GeForce RTX 4060 Ti 8GB", vendor: "nvidia", vramGb: 8, score: 0.96 },
+  { name: "NVIDIA GeForce RTX 4060", vendor: "nvidia", vramGb: 8, score: 0.88 },
+  { name: "NVIDIA GeForce RTX 3090", vendor: "nvidia", vramGb: 24, score: 1.36 },
+  { name: "NVIDIA GeForce RTX 3080", vendor: "nvidia", vramGb: 10, score: 1.18 },
+  { name: "NVIDIA GeForce RTX 3070 Ti", vendor: "nvidia", vramGb: 8, score: 0.95 },
+  { name: "NVIDIA GeForce RTX 3070", vendor: "nvidia", vramGb: 8, score: 0.90 },
+  { name: "NVIDIA GeForce RTX 3060 Ti", vendor: "nvidia", vramGb: 8, score: 0.82 },
+  { name: "NVIDIA GeForce RTX 3060 12GB", vendor: "nvidia", vramGb: 12, score: 0.72 },
+  { name: "NVIDIA GeForce RTX 2080 Ti", vendor: "nvidia", vramGb: 11, score: 0.92 },
+  { name: "NVIDIA GeForce RTX 2060 Super", vendor: "nvidia", vramGb: 8, score: 0.62 },
+  { name: "AMD Radeon RX 9070 XT", vendor: "amd", vramGb: 16, score: 1.52 },
+  { name: "AMD Radeon RX 9070", vendor: "amd", vramGb: 16, score: 1.30 },
+  { name: "AMD Radeon RX 7900 XTX", vendor: "amd", vramGb: 24, score: 1.62 },
+  { name: "AMD Radeon RX 7900 XT", vendor: "amd", vramGb: 20, score: 1.42 },
+  { name: "AMD Radeon RX 7800 XT", vendor: "amd", vramGb: 16, score: 1.14 },
+  { name: "AMD Radeon RX 7700 XT", vendor: "amd", vramGb: 12, score: 0.98 },
+  { name: "AMD Radeon RX 7600", vendor: "amd", vramGb: 8, score: 0.76 },
+  { name: "AMD Radeon RX 6800 XT", vendor: "amd", vramGb: 16, score: 1.10 },
+  { name: "AMD Radeon RX 6700 XT", vendor: "amd", vramGb: 12, score: 0.84 },
+  { name: "Intel Arc B580", vendor: "intel", vramGb: 12, score: 0.84 },
+];
+const CPU_CATALOG = [
+  { name: "AMD Ryzen 7 9800X3D", factor: 1.14 },
+  { name: "AMD Ryzen 7 7800X3D", factor: 1.11 },
+  { name: "AMD Ryzen 9 9950X", factor: 1.09 },
+  { name: "AMD Ryzen 7 9700X", factor: 1.06 },
+  { name: "AMD Ryzen 5 7600X", factor: 1.03 },
+  { name: "AMD Ryzen 7 5800X3D", factor: 1.02 },
+  { name: "AMD Ryzen 7 5700X", factor: 0.95 },
+  { name: "AMD Ryzen 5 5600X", factor: 0.93 },
+  { name: "AMD Ryzen 5 3600", factor: 0.82 },
+  { name: "Intel Core Ultra 9 285K", factor: 1.10 },
+  { name: "Intel Core Ultra 7 265K", factor: 1.07 },
+  { name: "Intel Core i9-14900K", factor: 1.10 },
+  { name: "Intel Core i7-14700K", factor: 1.07 },
+  { name: "Intel Core i5-14600K", factor: 1.04 },
+  { name: "Intel Core i5-14400F", factor: 0.99 },
+  { name: "Intel Core i7-13700K", factor: 1.05 },
+  { name: "Intel Core i5-13600K", factor: 1.03 },
+  { name: "Intel Core i5-13400F", factor: 0.97 },
+  { name: "Intel Core i7-12700K", factor: 1.00 },
+  { name: "Intel Core i5-12400F", factor: 0.94 },
+  { name: "Intel Core i7-10700K", factor: 0.87 },
+];
+
+// Curated baseline community benchmarks (seed data; merged with user's local analyzed runs)
+const SEED_BENCHMARKS = [
+  { id: "seed-1", gpu: "NVIDIA GeForce RTX 4060", vramGb: 8, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 56.4, onePercentLow: 41.2, stutters: 1, status: "Healthy", source: "Community Seed" },
+  { id: "seed-2", gpu: "NVIDIA GeForce RTX 4060 Ti 8GB", vramGb: 8, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 60.1, onePercentLow: 46.8, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-3", gpu: "NVIDIA GeForce RTX 4070", vramGb: 12, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 60.4, onePercentLow: 49.5, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-4", gpu: "NVIDIA GeForce RTX 4070 Super", vramGb: 12, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 68.2, onePercentLow: 54.0, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-5", gpu: "NVIDIA GeForce RTX 4080 Super", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 84.5, onePercentLow: 66.3, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-6", gpu: "NVIDIA GeForce RTX 4090", vramGb: 24, os: "Windows 11", consoleProfile: "series-x", upscaler: "DLSS", medianFps: 102.0, onePercentLow: 79.4, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-7", gpu: "NVIDIA GeForce RTX 3060 12GB", vramGb: 12, os: "Windows 11", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 44.8, onePercentLow: 31.5, stutters: 2, status: "Healthy", source: "Community Seed" },
+  { id: "seed-8", gpu: "NVIDIA GeForce RTX 3070 Ti", vramGb: 8, os: "Linux (GE-Proton)", consoleProfile: "series-s", upscaler: "DLSS", medianFps: 52.1, onePercentLow: 36.0, stutters: 2, status: "Healthy", source: "Community Seed" },
+  { id: "seed-9", gpu: "AMD Radeon RX 7800 XT", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "FSR", medianFps: 61.8, onePercentLow: 47.9, stutters: 1, status: "Healthy", source: "Community Seed" },
+  { id: "seed-10", gpu: "AMD Radeon RX 9070 XT", vramGb: 16, os: "Windows 11", consoleProfile: "series-x", upscaler: "FSR", medianFps: 78.4, onePercentLow: 60.2, stutters: 0, status: "Healthy", source: "Community Seed" },
+  { id: "seed-11", gpu: "AMD Radeon RX 7600", vramGb: 8, os: "Linux (Proton Exp)", consoleProfile: "series-s", upscaler: "FSR", medianFps: 46.2, onePercentLow: 32.8, stutters: 2, status: "Healthy", source: "Community Seed" },
+  { id: "seed-12", gpu: "Intel Arc B580", vramGb: 12, os: "Windows 11", consoleProfile: "series-s", upscaler: "FSR", medianFps: 49.5, onePercentLow: 35.1, stutters: 1, status: "Healthy", source: "Community Seed" },
+];
+function findGpuEntry(name) {
+  if (!name) return GPU_CATALOG[11]; // RTX 4060 default
+  const norm = String(name).toLowerCase().replace(/\s+/g, " ").trim();
+  const exact = GPU_CATALOG.find((g) => g.name.toLowerCase() === norm);
+  if (exact) return exact;
+  const partial = GPU_CATALOG.find(
+    (g) => g.name.toLowerCase().includes(norm) || norm.includes(g.name.toLowerCase().replace(/^nvidia geforce |^amd radeon /i, ""))
+  );
+  return partial || GPU_CATALOG[11];
+}
+function findCpuEntry(name) {
+  if (!name) return CPU_CATALOG.find((c) => c.name.includes("14400F")) || CPU_CATALOG[0];
+  const norm = String(name).toLowerCase().replace(/\s+/g, " ").trim();
+  return (
+    CPU_CATALOG.find((c) => c.name.toLowerCase() === norm) ||
+    CPU_CATALOG.find((c) => c.name.toLowerCase().includes(norm) || norm.includes(c.name.toLowerCase().replace(/^intel |^amd /i, ""))) ||
+    CPU_CATALOG.find((c) => c.name.includes("14400F"))
+  );
+}
+function estimateFps(config) {
+  const gpu = findGpuEntry(config.gpu);
+  const cpu = findCpuEntry(config.cpu);
+  const ramGb = Number(config.ramGb) || 16;
+  const os = config.os === "Linux" ? "Linux" : "Windows";
+  const rt = config.rt === "on" || config.rt === true;
+  const consoleProfile = config.consoleProfile === "series-x" ? "series-x" : "series-s";
+  const resolution = config.resolution || "1080p";
+
+  // Base 1080p Series-S DLSS/FSR reference for score 1.0 GPU
+  let fps = 62 * gpu.score * cpu.factor;
+
+  // Resolution scaling
+  if (resolution === "1440p") fps *= 0.78;
+  else if (resolution === "4k") fps *= 0.56;
+
+  // Console profile (Series X pushes higher internal target & draw distance)
+  if (consoleProfile === "series-x") fps *= 0.87;
+
+  // Ray tracing cost (heavier on <=8 GB VRAM or non-NVIDIA)
+  if (rt) {
+    fps *= gpu.vendor === "nvidia" ? 0.79 : 0.71;
+    if (gpu.vramGb <= 8) fps *= 0.86;
+  }
+
+  // RAM pressure
+  if (ramGb <= 8) fps *= 0.76;
+  else if (ramGb <= 12) fps *= 0.88;
+  else if (ramGb >= 32) fps *= 1.03;
+
+  // Linux / Proton slight vkd3d overhead (varies by GPU)
+  if (os === "Linux") fps *= 0.94;
+
+  // Low-VRAM penalty at 1440p/4K
+  if (gpu.vramGb <= 8 && resolution !== "1080p") {
+    fps *= 0.88;
+  }
+
+  const median = Math.max(12, Math.round(fps * 10) / 10);
+  const lowRange = Math.max(10, Math.round(median * 0.86));
+  const highRange = Math.round(median * 1.14);
+  const onePercentLow = Math.max(8, Math.round(median * (ramGb <= 12 || gpu.vramGb <= 8 ? 0.68 : 0.76) * 10) / 10);
+
+  let verdict = "Smooth 60+ FPS";
+  let tone = "ok";
+  if (median < 30) {
+    verdict = "Heavy — Use Series S + 1080p";
+    tone = "critical";
+  } else if (median < 50) {
+    verdict = "Playable (30–50 FPS)";
+    tone = "warning";
+  }
+
+  const recommendedProfile = gpu.vramGb <= 8 || median < 45 ? "series-s" : "series-x";
+  const recommendedBudget = gpu.vramGb <= 6 ? 1500 : gpu.vramGb <= 12 ? 2500 : "Auto (default)";
+  const recommendedHeap = gpu.vendor === "nvidia" ? (gpu.vramGb <= 8 ? "1024 MiB" : "2048 MiB") : "N/A (AMD/Intel)";
+
+  const shareText = [
+    `🎮 **LarpCity FPS Estimate — ${gpu.name} + ${cpu.name}**`,
+    `• **Estimated FPS:** **${median} fps** (likely range **${lowRange}–${highRange} fps**, 1% low ~**${onePercentLow} fps**) — _${verdict}_`,
+    `• **Config:** ${ramGb} GB RAM | ${os} | ${resolution} | ${consoleProfile} | RT ${rt ? "On" : "Off"}`,
+    `• **Recommended:** \`--console ${recommendedProfile}\`, \`stream_budget = ${recommendedBudget}\`${gpu.vendor === "nvidia" ? `, \`nv-profile --mb ${gpu.vramGb <= 8 ? 1024 : 2048}\`` : ""}`,
+    ``,
+    `⭐ Estimate your PC or diagnose \`play.log\` for free — please star the repo: ${REPO_URL}`,
+  ].join("\n");
+
+  return {
+    gpu,
+    cpu,
+    ramGb,
+    os,
+    rt,
+    consoleProfile,
+    resolution,
+    median,
+    lowRange,
+    highRange,
+    onePercentLow,
+    verdict,
+    tone,
+    recommendedProfile,
+    recommendedBudget,
+    recommendedHeap,
+    shareText,
+  };
+}
+function buildCommunityEntryFromResult(result) {
+  if (!result || !result.fpsStats) return null;
+  const m = result.meta;
+  const hasCritical = result.findings.some((f) => f.severity === "critical");
+  const hasWarning = result.findings.some((f) => f.severity === "warning");
+  return {
+    id: `local-${Date.now()}`,
+    gpu: m.gpu || "Unknown GPU",
+    vramGb: m.vramGb || null,
+    os: m.os || "Unknown OS",
+    consoleProfile: m.consoleProfile || "default",
+    upscaler: m.upscaler || "None",
+    medianFps: Math.round(result.fpsStats.median * 10) / 10,
+    onePercentLow: Math.round(result.fpsStats.onePercentLow * 10) / 10,
+    stutters: result.fpsStats.stutterCount,
+    status: hasCritical ? "Crash" : hasWarning ? "Warning" : "Healthy",
+    source: "Your Run (Local)",
+  };
+}
+function compareAgainstCommunity(result, allRuns) {
+  if (!result || !result.fpsStats || !Array.isArray(allRuns) || allRuns.length === 0) return null;
+  const userGpu = (result.meta.gpu || "").toLowerCase();
+  const sameGpu = userGpu
+    ? allRuns.filter((r) => r.gpu.toLowerCase().includes(userGpu) || userGpu.includes(r.gpu.toLowerCase().replace(/^nvidia geforce |^amd radeon /i, "")))
+    : [];
+  const pool = sameGpu.length > 0 ? sameGpu : allRuns;
+  const avgMedian = pool.reduce((acc, r) => acc + r.medianFps, 0) / pool.length;
+  const deltaPct = avgMedian > 0 ? Math.round(((result.fpsStats.median - avgMedian) / avgMedian) * 1000) / 10 : 0;
+  const beatCount = allRuns.filter((r) => result.fpsStats.median >= r.medianFps).length;
+  const percentile = Math.round((beatCount / allRuns.length) * 100);
+
+  return {
+    matchedSameGpu: sameGpu.length > 0,
+    peerCount: pool.length,
+    peerAvgFps: Math.round(avgMedian * 10) / 10,
+    deltaPct,
+    percentile,
+  };
+}
+function buildCommunitySubmitUrl(entry) {
+  const title = `[Community Benchmark] ${entry.gpu} — ${entry.medianFps} fps median (${entry.consoleProfile})`;
+  const body = [
+    "### Anonymized LarpCity Community Benchmark",
+    "_No raw logs or personal usernames included._",
+    "",
+    "```json",
+    JSON.stringify(
+      {
+        gpu: entry.gpu,
+        vramGb: entry.vramGb,
+        os: entry.os,
+        consoleProfile: entry.consoleProfile,
+        upscaler: entry.upscaler,
+        medianFps: entry.medianFps,
+        onePercentLow: entry.onePercentLow,
+        stutters: entry.stutters,
+        status: entry.status,
+      },
+      null,
+      2
+    ),
+    "```",
+    "",
+    `Submitted via [LarpCity Log & Crash Doctor](${REPO_URL}) — ⭐ star the repo if this helped!`,
+  ].join("\n");
+
+  return `${REPO_URL}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+function buildFluxerShareText(result) {
+  const m = result.meta;
+  const fps = result.fpsStats;
+  const top = result.findings[0];
+  return [
+    `🩺 **LarpCity Log & Crash Doctor Summary**`,
+    `• **System:** ${m.gpu || "Unknown GPU"}${m.vramGb ? ` (${m.vramGb} GB)` : ""} | ${m.os || "Unknown OS"}`,
+    fps
+      ? `• **Performance:** **${fps.median.toFixed(1)} fps** median | **${fps.onePercentLow.toFixed(1)} fps** 1% low | ${fps.stutterCount} stutter spike(s)`
+      : `• **Status:** ${result.healthScore.label} (${result.healthScore.score}/100)`,
+    top ? `• **Top Finding:** ${top.title}` : null,
+    ``,
+    `⭐ Free local log analyzer & FPS estimator — please star the repo: ${REPO_URL}`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+}
 
 
   // --- src/visuals.js ---
@@ -1421,10 +1691,12 @@ function renderShareCardPng(result) {
   const sumText = topFinding ? topFinding.summary.replace(/`/g, "") : "";
   ctx.fillText(sumText.length > 108 ? `${sumText.slice(0, 105)}...` : sumText, 70, 532);
 
-  // Footer
+  // Footer with Star CTA
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText("★ Star this free tool: github.com/GreatJack12/larp-doctor  •  100% local & privacy-redacted", 52, 586);
   ctx.fillStyle = "#7e91b5";
   ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText("100% local & privacy-redacted  •  github.com/GreatJack12/larp-doctor", 52, 586);
   ctx.textAlign = "right";
   ctx.fillText(`${result.fileCount} file(s) • ${result.lineCount.toLocaleString()} lines`, W - 52, 586);
   ctx.textAlign = "left";
@@ -1438,10 +1710,15 @@ function renderShareCardPng(result) {
 
 
 
+
 // Mode & header controls
 const modeDiagnoseBtn = document.getElementById("modeDiagnoseBtn");
+const modeEstimatorBtn = document.getElementById("modeEstimatorBtn");
+const modeCommunityBtn = document.getElementById("modeCommunityBtn");
 const modeCompareBtn = document.getElementById("modeCompareBtn");
 const diagnoseView = document.getElementById("diagnoseView");
+const estimatorView = document.getElementById("estimatorView");
+const communityView = document.getElementById("communityView");
 const compareView = document.getElementById("compareView");
 const newLogBtn = document.getElementById("newLogBtn");
 const uploadCard = document.getElementById("uploadCard");
@@ -1465,6 +1742,7 @@ const verdictSub = document.getElementById("verdictSub");
 const kpiGrid = document.getElementById("kpiGrid");
 const summaryGrid = document.getElementById("summaryGrid");
 const quickShareBtn = document.getElementById("quickShareBtn");
+const quickFluxerBtn = document.getElementById("quickFluxerBtn");
 const quickCleanLogBtn = document.getElementById("quickCleanLogBtn");
 
 // Sub-tabs
@@ -1504,8 +1782,35 @@ const downloadCleanLogBtn = document.getElementById("downloadCleanLogBtn");
 const pngPreviewImg = document.getElementById("pngPreviewImg");
 const copyPngBtn = document.getElementById("copyPngBtn");
 const downloadPngBtn = document.getElementById("downloadPngBtn");
+const shareFluxerBtn = document.getElementById("shareFluxerBtn");
 const reportOutput = document.getElementById("reportOutput");
 const copyReportBtn = document.getElementById("copyReportBtn");
+
+// FPS Estimator
+const estGpu = document.getElementById("estGpu");
+const estCpu = document.getElementById("estCpu");
+const estRam = document.getElementById("estRam");
+const estOs = document.getElementById("estOs");
+const estProfile = document.getElementById("estProfile");
+const estRes = document.getElementById("estRes");
+const estRt = document.getElementById("estRt");
+const estMedianNum = document.getElementById("estMedianNum");
+const estRangeText = document.getElementById("estRangeText");
+const estVerdictBadge = document.getElementById("estVerdictBadge");
+const estKpiGrid = document.getElementById("estKpiGrid");
+const estShareText = document.getElementById("estShareText");
+const copyEstTextBtn = document.getElementById("copyEstTextBtn");
+const copyEstLinkBtn = document.getElementById("copyEstLinkBtn");
+const shareEstFluxerBtn = document.getElementById("shareEstFluxerBtn");
+
+// Community Board
+const communityCompareBanner = document.getElementById("communityCompareBanner");
+const communityCompareText = document.getElementById("communityCompareText");
+const submitCommunityBtn = document.getElementById("submitCommunityBtn");
+const communityFluxerBtn = document.getElementById("communityFluxerBtn");
+const clearLocalRunsBtn = document.getElementById("clearLocalRunsBtn");
+const communitySearchInput = document.getElementById("communitySearchInput");
+const communityTableBody = document.getElementById("communityTableBody");
 
 // Compare A/B
 const compareFileA = document.getElementById("compareFileA");
@@ -1518,10 +1823,14 @@ const compareGrid = document.getElementById("compareGrid");
 const compareNotes = document.getElementById("compareNotes");
 const compareMarkdown = document.getElementById("compareMarkdown");
 const copyCompareBtn = document.getElementById("copyCompareBtn");
+const shareCompareFluxerBtn = document.getElementById("shareCompareFluxerBtn");
+
+const COMMUNITY_STORAGE_KEY = "larp_doctor_community_runs_v1";
 
 let lastResult = null;
 let lastPngDataUrl = "";
 let lastReportMarkdown = "";
+let lastEstShareText = "";
 let lastChartMeta = null;
 let activeSubtab = "diagnoses";
 let activeLogFilter = "all";
@@ -1536,14 +1845,219 @@ function setStatus(msg, isError = false) {
 }
 
 function setMode(mode) {
-  const isDiagnose = mode === "diagnose";
-  modeDiagnoseBtn.classList.toggle("active", isDiagnose);
-  modeDiagnoseBtn.setAttribute("aria-selected", String(isDiagnose));
-  modeCompareBtn.classList.toggle("active", !isDiagnose);
-  modeCompareBtn.setAttribute("aria-selected", String(!isDiagnose));
-  diagnoseView.classList.toggle("hidden", !isDiagnose);
-  compareView.classList.toggle("hidden", isDiagnose);
-  newLogBtn.classList.toggle("hidden", !isDiagnose || !lastResult);
+  const modes = {
+    diagnose: [modeDiagnoseBtn, diagnoseView],
+    estimator: [modeEstimatorBtn, estimatorView],
+    community: [modeCommunityBtn, communityView],
+    compare: [modeCompareBtn, compareView],
+  };
+  for (const [key, [btn, view]] of Object.entries(modes)) {
+    const active = key === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+    view.classList.toggle("hidden", !active);
+  }
+  newLogBtn.classList.toggle("hidden", mode !== "diagnose" || !lastResult);
+  if (mode === "community") renderCommunityBoard();
+  if (mode === "estimator") renderEstimator();
+}
+
+async function copyAndOpenFluxer(text, btn, defaultLabel) {
+  try {
+    await navigator.clipboard.writeText(text);
+    if (btn) {
+      btn.textContent = "Copied! Opening Fluxer...";
+      setTimeout(() => {
+        btn.textContent = defaultLabel;
+      }, 2000);
+    }
+  } catch {
+    // Even if clipboard fails, still open Fluxer
+  }
+  window.open(FLUXER_URL, "_blank", "noopener,noreferrer");
+}
+
+function loadLocalCommunityRuns() {
+  try {
+    const raw = localStorage.getItem(COMMUNITY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalCommunityRun(entry) {
+  if (!entry) return;
+  try {
+    const existing = loadLocalCommunityRuns();
+    // Avoid duplicate consecutive identical entries
+    const isDup =
+      existing.length > 0 &&
+      existing[0].gpu === entry.gpu &&
+      existing[0].medianFps === entry.medianFps &&
+      existing[0].onePercentLow === entry.onePercentLow;
+    if (!isDup) {
+      existing.unshift(entry);
+      localStorage.setItem(COMMUNITY_STORAGE_KEY, JSON.stringify(existing.slice(0, 25)));
+    }
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+function getAllCommunityRuns() {
+  return [...loadLocalCommunityRuns(), ...SEED_BENCHMARKS];
+}
+
+function renderCommunityBoard() {
+  const allRuns = getAllCommunityRuns();
+  const query = (communitySearchInput.value || "").trim().toLowerCase();
+
+  // Compare user's latest analyzed log against community
+  if (lastResult && lastResult.fpsStats) {
+    const cmp = compareAgainstCommunity(lastResult, SEED_BENCHMARKS);
+    const entry = buildCommunityEntryFromResult(lastResult);
+    communityCompareBanner.classList.remove("hidden");
+    const sign = cmp.deltaPct > 0 ? "+" : "";
+    communityCompareText.textContent = cmp.matchedSameGpu
+      ? `Your ${entry.gpu} scored ${entry.medianFps} fps median vs. ${cmp.peerAvgFps} fps average for similar GPUs (${sign}${cmp.deltaPct}%, faster than ${cmp.percentile}% of community runs).`
+      : `Your ${entry.gpu} scored ${entry.medianFps} fps median (faster than ${cmp.percentile}% of community runs).`;
+    submitCommunityBtn.href = buildCommunitySubmitUrl(entry);
+  } else {
+    communityCompareBanner.classList.add("hidden");
+  }
+
+  const filtered = allRuns
+    .filter((r) => {
+      if (!query) return true;
+      const hay = `${r.gpu} ${r.os} ${r.consoleProfile} ${r.upscaler} ${r.status} ${r.source}`.toLowerCase();
+      return hay.includes(query);
+    })
+    .sort((a, b) => b.medianFps - a.medianFps);
+
+  communityTableBody.innerHTML = "";
+  for (const r of filtered) {
+    const tr = document.createElement("tr");
+    if (r.source === "Your Run (Local)") tr.className = "local-run";
+    const statusCls = r.status === "Crash" ? "critical" : r.status === "Warning" ? "warning" : "ok";
+    const cells = [
+      `${r.gpu}${r.vramGb ? ` (${r.vramGb} GB)` : ""}`,
+      r.os,
+      `${r.consoleProfile} • ${r.upscaler}`,
+      `${r.medianFps.toFixed(1)} fps`,
+      `${r.onePercentLow.toFixed(1)} fps`,
+      String(r.stutters),
+    ];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.textContent = c;
+      tr.appendChild(td);
+    }
+    const tdStatus = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = `sev-badge ${statusCls}`;
+    badge.textContent = r.status;
+    tdStatus.appendChild(badge);
+    tr.appendChild(tdStatus);
+
+    const tdSource = document.createElement("td");
+    tdSource.textContent = r.source;
+    tr.appendChild(tdSource);
+
+    communityTableBody.appendChild(tr);
+  }
+}
+
+function initEstimatorOptions() {
+  estGpu.innerHTML = "";
+  for (const g of GPU_CATALOG) {
+    const opt = document.createElement("option");
+    opt.value = g.name;
+    opt.textContent = `${g.name} (${g.vramGb} GB)`;
+    if (g.name === "NVIDIA GeForce RTX 4060") opt.selected = true;
+    estGpu.appendChild(opt);
+  }
+  estCpu.innerHTML = "";
+  for (const c of CPU_CATALOG) {
+    const opt = document.createElement("option");
+    opt.value = c.name;
+    opt.textContent = c.name;
+    if (c.name.includes("14400F")) opt.selected = true;
+    estCpu.appendChild(opt);
+  }
+}
+
+function buildEstimatorHash() {
+  const params = new URLSearchParams({
+    gpu: estGpu.value,
+    cpu: estCpu.value,
+    ram: estRam.value,
+    os: estOs.value,
+    profile: estProfile.value,
+    res: estRes.value,
+    rt: estRt.value,
+  });
+  return `#fps&${params.toString()}`;
+}
+
+function applyHashIfPresent() {
+  const hash = window.location.hash || "";
+  if (!hash.startsWith("#fps")) return;
+  const queryPart = hash.replace(/^#fps&?/, "");
+  const params = new URLSearchParams(queryPart);
+  if (params.get("gpu")) estGpu.value = findGpuEntry(params.get("gpu")).name;
+  if (params.get("cpu")) estCpu.value = findCpuEntry(params.get("cpu")).name;
+  if (params.get("ram")) estRam.value = params.get("ram");
+  if (params.get("os")) estOs.value = params.get("os") === "Linux" ? "Linux" : "Windows";
+  if (params.get("profile")) estProfile.value = params.get("profile") === "series-x" ? "series-x" : "series-s";
+  if (params.get("res")) estRes.value = params.get("res");
+  if (params.get("rt")) estRt.value = params.get("rt") === "on" ? "on" : "off";
+  setMode("estimator");
+}
+
+function renderEstimator() {
+  const est = estimateFps({
+    gpu: estGpu.value,
+    cpu: estCpu.value,
+    ramGb: estRam.value,
+    os: estOs.value,
+    consoleProfile: estProfile.value,
+    resolution: estRes.value,
+    rt: estRt.value,
+  });
+
+  estMedianNum.textContent = String(est.median);
+  estRangeText.textContent = `Likely 80% range: ${est.lowRange}–${est.highRange} fps • Estimated 1% low: ~${est.onePercentLow} fps`;
+  estVerdictBadge.className = `sev-badge ${est.tone}`;
+  estVerdictBadge.textContent = est.verdict;
+
+  const tiles = [
+    ["Estimated 1% Low", `${est.onePercentLow} fps`, "Worst 1% frame-time stability"],
+    ["Recommended Profile", est.recommendedProfile, "Best balance for your VRAM"],
+    ["Recommended Budget", String(est.recommendedBudget), "Larp\\options.ini stream_budget"],
+    ["NVIDIA Shader Heap", est.recommendedHeap, "larp.exe nv-profile --mb"],
+  ];
+
+  estKpiGrid.innerHTML = "";
+  for (const [label, value, sub] of tiles) {
+    const tile = document.createElement("div");
+    tile.className = "kpi-tile";
+    const l = document.createElement("div");
+    l.className = "stat-label";
+    l.textContent = label;
+    const v = document.createElement("div");
+    v.className = "kpi-value";
+    v.textContent = value;
+    const s = document.createElement("div");
+    s.className = "kpi-sub";
+    s.textContent = sub;
+    tile.append(l, v, s);
+    estKpiGrid.appendChild(tile);
+  }
+
+  lastEstShareText = est.shareText;
+  estShareText.textContent = lastEstShareText;
 }
 
 function setSubtab(tabName) {
@@ -1893,6 +2407,17 @@ function renderResults(result) {
   lastReportMarkdown = result.reportMarkdown;
   reportOutput.textContent = lastReportMarkdown;
 
+  // Auto-save anonymized run locally to Community Board & sync Estimator GPU
+  const commEntry = buildCommunityEntryFromResult(result);
+  if (commEntry) saveLocalCommunityRun(commEntry);
+  if (m.gpu) {
+    estGpu.value = findGpuEntry(m.gpu).name;
+    if (m.isLinux) estOs.value = "Linux";
+    if (m.consoleProfile === "series-x" || m.consoleProfile === "series-s") {
+      estProfile.value = m.consoleProfile;
+    }
+  }
+
   // Render log explorer & default to Diagnoses tab
   renderLogExplorer();
   setSubtab("diagnoses");
@@ -1990,6 +2515,8 @@ async function handleFileList(fileList) {
 
 // Wire top mode tabs & New Log toggle
 modeDiagnoseBtn.addEventListener("click", () => setMode("diagnose"));
+modeEstimatorBtn.addEventListener("click", () => setMode("estimator"));
+modeCommunityBtn.addEventListener("click", () => setMode("community"));
 modeCompareBtn.addEventListener("click", () => setMode("compare"));
 newLogBtn.addEventListener("click", () => {
   uploadCard.classList.toggle("hidden");
@@ -2060,6 +2587,10 @@ clearBtn.addEventListener("click", () => {
 
 // Quick actions in Verdict Banner
 quickShareBtn.addEventListener("click", () => setSubtab("share"));
+quickFluxerBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  copyAndOpenFluxer(buildFluxerShareText(lastResult), quickFluxerBtn, "Share to Fluxer ↗");
+});
 quickCleanLogBtn.addEventListener("click", () => {
   if (!lastResult) return;
   triggerDownload("play-redacted.log", lastResult.cleanLog);
@@ -2171,6 +2702,49 @@ copyReportBtn.addEventListener("click", () => {
   copyToClipboard(lastReportMarkdown, copyReportBtn, "Copy Markdown Report");
 });
 
+shareFluxerBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  copyAndOpenFluxer(buildFluxerShareText(lastResult), shareFluxerBtn, "Copy Summary & Open Fluxer ↗");
+});
+
+// Estimator wiring
+initEstimatorOptions();
+for (const el of [estGpu, estCpu, estRam, estOs, estProfile, estRes, estRt]) {
+  el.addEventListener("change", () => {
+    renderEstimator();
+    if (window.location.hash.startsWith("#fps")) {
+      history.replaceState(null, "", buildEstimatorHash());
+    }
+  });
+}
+copyEstTextBtn.addEventListener("click", () => {
+  copyToClipboard(lastEstShareText, copyEstTextBtn, "Copy Estimate Text");
+});
+copyEstLinkBtn.addEventListener("click", () => {
+  const hash = buildEstimatorHash();
+  history.replaceState(null, "", hash);
+  const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+  copyToClipboard(fullUrl, copyEstLinkBtn, "Copy Shareable Link");
+});
+shareEstFluxerBtn.addEventListener("click", () => {
+  copyAndOpenFluxer(lastEstShareText, shareEstFluxerBtn, "Copy & Open Fluxer ↗");
+});
+
+// Community Board wiring
+communitySearchInput.addEventListener("input", () => renderCommunityBoard());
+clearLocalRunsBtn.addEventListener("click", () => {
+  try {
+    localStorage.removeItem(COMMUNITY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  renderCommunityBoard();
+});
+communityFluxerBtn.addEventListener("click", () => {
+  if (!lastResult) return;
+  copyAndOpenFluxer(buildFluxerShareText(lastResult), communityFluxerBtn, "Share to Fluxer ↗");
+});
+
 // A/B Compare handlers
 compareFileA.addEventListener("change", async () => {
   if (!compareFileA.files?.length) return;
@@ -2206,10 +2780,19 @@ copyCompareBtn.addEventListener("click", () => {
   copyToClipboard(lastCompareMarkdown, copyCompareBtn, "Copy Benchmark Table");
 });
 
+shareCompareFluxerBtn.addEventListener("click", () => {
+  if (!lastCompareMarkdown) return;
+  copyAndOpenFluxer(lastCompareMarkdown, shareCompareFluxerBtn, "Copy & Open Fluxer ↗");
+});
+
 window.addEventListener("resize", () => {
   if (lastResult && activeSubtab === "timeline" && !resultsSection.classList.contains("hidden")) {
     lastChartMeta = drawPerformanceChart(perfChart, lastResult);
   }
 });
+
+// Initialize Estimator & check URL hash (#fps&gpu=...)
+renderEstimator();
+applyHashIfPresent();
 
 })();

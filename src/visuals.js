@@ -332,10 +332,12 @@ export function renderShareCardPng(result) {
   const sumText = topFinding ? topFinding.summary.replace(/`/g, "") : "";
   ctx.fillText(sumText.length > 108 ? `${sumText.slice(0, 105)}...` : sumText, 70, 532);
 
-  // Footer
+  // Footer with Star CTA
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = '700 14px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText("★ Star this free tool: github.com/GreatJack12/larp-doctor  •  100% local & privacy-redacted", 52, 586);
   ctx.fillStyle = "#7e91b5";
   ctx.font = '500 14px system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText("100% local & privacy-redacted  •  github.com/GreatJack12/larp-doctor", 52, 586);
   ctx.textAlign = "right";
   ctx.fillText(`${result.fileCount} file(s) • ${result.lineCount.toLocaleString()} lines`, W - 52, 586);
   ctx.textAlign = "left";

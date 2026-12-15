@@ -259,6 +259,28 @@ h3 {
   font-size: 0.81rem;
 }
 
+.btn-star {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--warning);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.btn-star:hover {
+  background: rgba(251, 191, 36, 0.22);
+  text-decoration: none;
+}
+
+.btn-fluxer {
+  background: rgba(139, 92, 246, 0.18);
+  color: #c4b5fd;
+  border-color: rgba(167, 139, 250, 0.4);
+}
+
+.btn-fluxer:hover {
+  background: rgba(139, 92, 246, 0.28);
+  text-decoration: none;
+}
+
 /* Upload Card */
 .upload-intro {
   margin-bottom: 16px;
@@ -897,6 +919,100 @@ h3 {
   color: var(--critical);
   font-weight: 600;
   font-size: 0.82rem;
+}
+
+/* FPS Estimator */
+.estimator-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.select-input {
+  padding: 8px 10px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border);
+  background: var(--surface-base);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.est-results {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+.est-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.est-big-fps {
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ok);
+  margin: 4px 0;
+}
+
+.est-big-fps small {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Community Benchmarks Table */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--surface-base);
+}
+
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.bench-table th,
+.bench-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.bench-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.bench-table tr.local-run {
+  background: rgba(96, 165, 250, 0.1);
+}
+
+.bench-table tr:last-child td {
+  border-bottom: none;
 }
 
 .footer {

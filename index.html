@@ -32,6 +32,24 @@
             Diagnose Log
           </button>
           <button
+            id="modeEstimatorBtn"
+            class="mode-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            FPS Estimator
+          </button>
+          <button
+            id="modeCommunityBtn"
+            class="mode-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            Community Logs
+          </button>
+          <button
             id="modeCompareBtn"
             class="mode-tab"
             type="button"
@@ -44,15 +62,15 @@
 
         <div class="topbar-actions">
           <button id="newLogBtn" class="btn btn-ghost btn-sm hidden" type="button">
-            + Load Another Log
+            + Load Log
           </button>
           <a
-            class="btn btn-ghost btn-sm"
-            href="https://github.com/larpcity/larp/blob/main/docs/troubleshooting-and-crashes.md"
+            class="btn btn-star btn-sm"
+            href="https://github.com/GreatJack12/larp-doctor"
             target="_blank"
             rel="noopener noreferrer"
           >
-            Crash Docs ↗
+            ★ Star Repo
           </a>
         </div>
       </div>
@@ -142,8 +160,11 @@
                 <button id="quickShareBtn" class="btn btn-primary btn-sm" type="button">
                   Share PNG Card
                 </button>
+                <button id="quickFluxerBtn" class="btn btn-fluxer btn-sm" type="button">
+                  Share to Fluxer ↗
+                </button>
                 <button id="quickCleanLogBtn" class="btn btn-ghost btn-sm" type="button">
-                  Export Redacted Log
+                  Redacted Log
                 </button>
               </div>
             </div>
@@ -282,6 +303,9 @@
                   <button id="downloadPngBtn" class="btn btn-ghost btn-sm" type="button">
                     Download PNG
                   </button>
+                  <button id="shareFluxerBtn" class="btn btn-fluxer btn-sm" type="button">
+                    Copy Summary &amp; Open Fluxer ↗
+                  </button>
                 </div>
               </div>
               <div class="png-preview-wrap">
@@ -308,7 +332,167 @@
         </section>
       </section>
 
-      <!-- MODE 2: BEFORE VS. AFTER BENCHMARK DIFF -->
+      <!-- MODE 2: PC FPS ESTIMATOR -->
+      <section id="estimatorView" class="hidden">
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h2>LarpCity PC FPS Estimator</h2>
+              <p class="muted section-sub">
+                Pick your GPU, CPU, RAM, OS, and settings to estimate FPS &amp; get recommended LarpCity launch flags.
+              </p>
+            </div>
+            <div class="btn-group">
+              <button id="copyEstLinkBtn" class="btn btn-ghost btn-sm" type="button">
+                Copy Shareable Link
+              </button>
+              <button id="shareEstFluxerBtn" class="btn btn-fluxer btn-sm" type="button">
+                Copy &amp; Open Fluxer ↗
+              </button>
+            </div>
+          </div>
+
+          <div class="estimator-form">
+            <label class="form-field">
+              <span class="stat-label">GPU</span>
+              <select id="estGpu" class="select-input"></select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">CPU</span>
+              <select id="estCpu" class="select-input"></select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">RAM</span>
+              <select id="estRam" class="select-input">
+                <option value="8">8 GB</option>
+                <option value="12">12 GB</option>
+                <option value="16" selected>16 GB</option>
+                <option value="24">24 GB</option>
+                <option value="32">32 GB</option>
+                <option value="48">48 GB</option>
+                <option value="64">64 GB</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">OS</span>
+              <select id="estOs" class="select-input">
+                <option value="Windows" selected>Windows 10 / 11</option>
+                <option value="Linux">Linux / Proton</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">Console Profile</span>
+              <select id="estProfile" class="select-input">
+                <option value="series-s" selected>series-s (Recommended 8 GB)</option>
+                <option value="series-x">series-x (Higher detail)</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">Resolution</span>
+              <select id="estRes" class="select-input">
+                <option value="1080p" selected>1080p (Upscaled)</option>
+                <option value="1440p">1440p (Upscaled)</option>
+                <option value="4k">4K (Upscaled)</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span class="stat-label">Ray Tracing</span>
+              <select id="estRt" class="select-input">
+                <option value="off" selected>Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="estResults" class="est-results">
+            <div class="est-hero">
+              <div>
+                <div class="stat-label">Estimated Median FPS</div>
+                <div class="est-big-fps"><span id="estMedianNum">56</span> <small>fps</small></div>
+                <div id="estRangeText" class="muted">Likely range: 48–64 fps</div>
+              </div>
+              <span id="estVerdictBadge" class="sev-badge ok">Smooth 60+ FPS</span>
+            </div>
+            <div id="estKpiGrid" class="kpi-grid"></div>
+            <div class="section-header compare-md-head">
+              <span class="muted">Shareable Estimate Text (includes ⭐ repo link)</span>
+              <button id="copyEstTextBtn" class="btn btn-primary btn-sm" type="button">
+                Copy Estimate Text
+              </button>
+            </div>
+            <pre id="estShareText" class="code-block"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODE 3: COMMUNITY LOGS & BENCHMARK BOARD -->
+      <section id="communityView" class="hidden">
+        <div id="communityCompareBanner" class="card hidden">
+          <div class="section-header">
+            <div>
+              <h3>Your Latest Run vs. Community</h3>
+              <p id="communityCompareText" class="muted section-sub"></p>
+            </div>
+            <div class="btn-group">
+              <a
+                id="submitCommunityBtn"
+                class="btn btn-primary btn-sm"
+                href="https://github.com/GreatJack12/larp-doctor/issues/new"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Submit Anonymized Run to Global Board ↗
+              </a>
+              <button id="communityFluxerBtn" class="btn btn-fluxer btn-sm" type="button">
+                Share to Fluxer ↗
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <div>
+              <h2>Community Benchmark Board</h2>
+              <p class="muted section-sub">
+                Every <code>play.log</code> you analyze is automatically added locally on your device so you can compare against community GPUs—with zero hidden uploads.
+              </p>
+            </div>
+            <button id="clearLocalRunsBtn" class="btn btn-ghost btn-sm" type="button">
+              Clear My Local Runs
+            </button>
+          </div>
+
+          <div class="explorer-toolbar">
+            <input
+              id="communitySearchInput"
+              class="search-input"
+              type="search"
+              placeholder="Filter by GPU, OS, profile (e.g. 4060, Linux, series-s)..."
+            />
+          </div>
+
+          <div class="table-wrap">
+            <table class="bench-table">
+              <thead>
+                <tr>
+                  <th>GPU</th>
+                  <th>OS</th>
+                  <th>Profile</th>
+                  <th>Median FPS</th>
+                  <th>1% Low</th>
+                  <th>Stutters</th>
+                  <th>Status</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="communityTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODE 4: BEFORE VS. AFTER BENCHMARK DIFF -->
       <section id="compareView" class="hidden">
         <div class="card compare-card">
           <div class="section-header">
@@ -340,10 +524,15 @@
             <div id="compareGrid" class="kpi-grid"></div>
             <div id="compareNotes" class="compare-notes"></div>
             <div class="section-header compare-md-head">
-              <span class="muted">Markdown Benchmark Table (Discord / Reddit / GitHub)</span>
-              <button id="copyCompareBtn" class="btn btn-primary btn-sm" type="button">
-                Copy Benchmark Table
-              </button>
+              <span class="muted">Markdown Benchmark Table (Discord / Fluxer / GitHub)</span>
+              <div class="btn-group">
+                <button id="copyCompareBtn" class="btn btn-primary btn-sm" type="button">
+                  Copy Benchmark Table
+                </button>
+                <button id="shareCompareFluxerBtn" class="btn btn-fluxer btn-sm" type="button">
+                  Copy &amp; Open Fluxer ↗
+                </button>
+              </div>
             </div>
             <pre id="compareMarkdown" class="code-block"></pre>
           </div>
