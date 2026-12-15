@@ -1794,6 +1794,7 @@ const verdictTitle = document.getElementById("verdictTitle");
 const verdictSub = document.getElementById("verdictSub");
 const kpiGrid = document.getElementById("kpiGrid");
 const summaryGrid = document.getElementById("summaryGrid");
+const quickCommunitySubmitBtn = document.getElementById("quickCommunitySubmitBtn");
 const quickShareBtn = document.getElementById("quickShareBtn");
 const quickFluxerBtn = document.getElementById("quickFluxerBtn");
 const quickCleanLogBtn = document.getElementById("quickCleanLogBtn");
@@ -2576,7 +2577,12 @@ function renderResults(result) {
 
   // Auto-save anonymized run locally to Community Board & sync Estimator GPU
   const commEntry = buildCommunityEntryFromResult(result);
-  if (commEntry) saveLocalCommunityRun(commEntry);
+  if (commEntry) {
+    saveLocalCommunityRun(commEntry);
+    if (quickCommunitySubmitBtn) {
+      quickCommunitySubmitBtn.href = buildCommunitySubmitUrl(commEntry);
+    }
+  }
   if (m.gpu) {
     estGpu.value = findGpuEntry(m.gpu).name;
     if (m.isLinux) estOs.value = "Linux";

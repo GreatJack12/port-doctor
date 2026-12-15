@@ -286,6 +286,17 @@ h3 {
   text-decoration: none;
 }
 
+.btn-community {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.24));
+  color: #e0f2fe;
+  border-color: rgba(56, 189, 248, 0.48);
+}
+
+.btn-community:hover {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.34), rgba(168, 85, 247, 0.36));
+  text-decoration: none;
+}
+
 /* Upload Card */
 .upload-intro {
   margin-bottom: 16px;
