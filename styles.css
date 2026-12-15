@@ -1,26 +1,28 @@
 :root {
-  --surface-base: #0d1117;
-  --surface-1: #131924;
-  --surface-2: #1a2232;
-  --surface-overlay: #222c40;
-  --border: rgba(148, 163, 184, 0.15);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --text: #e6edf7;
+  --surface-base: #070a14;
+  --surface-1: #0f1424;
+  --surface-2: #161e34;
+  --surface-overlay: #1f2a46;
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(96, 165, 250, 0.34);
+  --text: #eef2ff;
   --text-secondary: #cbd5e1;
-  --muted: #8b98b0;
-  --accent: #60a5fa;
-  --accent-strong: #3b82f6;
-  --accent-bg: rgba(96, 165, 250, 0.14);
-  --critical: #f87171;
-  --critical-bg: rgba(248, 113, 113, 0.12);
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-strong: #2563eb;
+  --accent-violet: #a855f7;
+  --accent-coral: #fb7185;
+  --accent-bg: rgba(56, 189, 248, 0.14);
+  --critical: #fb7185;
+  --critical-bg: rgba(251, 113, 133, 0.14);
   --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.12);
+  --warning-bg: rgba(251, 191, 36, 0.14);
   --info: #38bdf8;
-  --info-bg: rgba(56, 189, 248, 0.12);
+  --info-bg: rgba(56, 189, 248, 0.14);
   --ok: #4ade80;
-  --ok-bg: rgba(74, 222, 128, 0.12);
-  --radius-card: 12px;
-  --radius-inner: 8px;
+  --ok-bg: rgba(74, 222, 128, 0.14);
+  --radius-card: 16px;
+  --radius-inner: 10px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -31,7 +33,10 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--surface-base);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.12), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(168, 85, 247, 0.14), transparent 38%),
+    var(--surface-base);
   color: var(--text);
   line-height: 1.5;
   min-height: 100vh;
@@ -1013,6 +1018,229 @@ h3 {
 
 .bench-table tr:last-child td {
   border-bottom: none;
+}
+
+/* Hero Stage & Custom Artwork */
+.hero-stage {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  margin-bottom: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.hero-banner {
+  background-size: cover;
+  background-position: right center;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+
+.hero-overlay {
+  padding: 34px 28px 30px;
+  background: linear-gradient(90deg, rgba(7, 10, 20, 0.94) 0%, rgba(15, 20, 36, 0.8) 58%, rgba(15, 20, 36, 0.25) 100%);
+}
+
+.hero-pill-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.glow-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+}
+
+.glow-pill-violet {
+  background: rgba(168, 85, 247, 0.16);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.38);
+}
+
+.hero-overlay h1 {
+  font-size: clamp(1.55rem, 3.2vw, 2.15rem);
+  line-height: 1.18;
+  max-width: 640px;
+  margin: 0 0 10px;
+  background: linear-gradient(90deg, #ffffff 0%, #bae6fd 65%, #f5d0fe 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero-lead {
+  margin: 0;
+  max-width: 600px;
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+}
+
+.upload-body {
+  padding: 22px;
+}
+
+.dropzone-art {
+  display: block;
+  margin: 0 auto 10px;
+  filter: drop-shadow(0 6px 18px rgba(56, 189, 248, 0.28));
+  transition: transform 0.2s ease;
+}
+
+.dropzone:hover .dropzone-art {
+  transform: translateY(-3px) scale(1.04);
+}
+
+.feature-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.feature-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.feature-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  background: var(--surface-overlay);
+}
+
+.feature-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.feature-icon.cyan {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.feature-icon.violet {
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.feature-icon.coral {
+  background: rgba(251, 113, 133, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+}
+
+.feature-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.feature-desc {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* Community Live Feed Visuals */
+.comm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gpu-brand-tag {
+  display: inline-block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.gpu-brand-tag.nvidia {
+  background: rgba(74, 222, 128, 0.18);
+  color: #4ade80;
+}
+
+.gpu-brand-tag.amd {
+  background: rgba(251, 113, 133, 0.18);
+  color: #fb7185;
+}
+
+.gpu-brand-tag.intel {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+
+.fps-bar-cell {
+  min-width: 140px;
+}
+
+.fps-bar-top {
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.fps-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.fps-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #a855f7, #fb7185);
+}
+
+.comm-finding-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 3px;
+  max-width: 240px;
+  white-space: normal;
+}
+
+.author-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.author-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
 }
 
 .footer {

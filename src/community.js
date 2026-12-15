@@ -2,6 +2,7 @@
 // 100% local & privacy-first (localStorage for your own runs + 1-click GitHub Issue submission for global sharing).
 
 export const REPO_URL = "https://github.com/GreatJack12/port-doctor";
+export const COMMUNITY_ISSUES_API = "https://api.github.com/repos/GreatJack12/port-doctor/issues?state=open&per_page=50";
 export const FLUXER_URL = "https://fluxer.gg/AIsq2bg7";
 
 export const GPU_CATALOG = [
@@ -186,7 +187,7 @@ export function estimateFps(config) {
 }
 
 export function buildCommunityEntryFromResult(result) {
-  if (!result || !result.fpsStats) return null;
+  if (!result) return null;
   const m = result.meta;
   const hasCritical = result.findings.some((f) => f.severity === "critical");
   const hasWarning = result.findings.some((f) => f.severity === "warning");
@@ -197,12 +198,64 @@ export function buildCommunityEntryFromResult(result) {
     os: m.os || "Unknown OS",
     consoleProfile: m.consoleProfile || "default",
     upscaler: m.upscaler || "None",
-    medianFps: Math.round(result.fpsStats.median * 10) / 10,
-    onePercentLow: Math.round(result.fpsStats.onePercentLow * 10) / 10,
-    stutters: result.fpsStats.stutterCount,
+    medianFps: result.fpsStats ? Math.round(result.fpsStats.median * 10) / 10 : 0,
+    onePercentLow: result.fpsStats ? Math.round(result.fpsStats.onePercentLow * 10) / 10 : 0,
+    stutters: result.fpsStats ? result.fpsStats.stutterCount : 0,
     status: hasCritical ? "Crash" : hasWarning ? "Warning" : "Healthy",
+    topFinding: result.findings[0]?.title || "No Known Fatal Crash Signatures Found",
+    healthScore: result.healthScore?.score ?? 100,
     source: "Your Run (Local)",
+    isLocal: true,
   };
+}
+
+export function parseCommunityIssue(issue) {
+  if (!issue || issue.pull_request || typeof issue.body !== "string") return null;
+  const jsonMatch = issue.body.match(/```json\s*([\s\S]*?)```/i);
+  if (!jsonMatch) return null;
+  try {
+    const data = JSON.parse(jsonMatch[1]);
+    if (!data || typeof data.gpu !== "string") return null;
+    const medianFps = Number(data.medianFps);
+    const onePercentLow = Number(data.onePercentLow);
+    if (Number.isNaN(medianFps) || medianFps < 0 || medianFps > 1000) return null;
+
+    const author = issue.user?.login || "community";
+    return {
+      id: `gh-${issue.number}`,
+      gpu: String(data.gpu).slice(0, 64),
+      vramGb: data.vramGb != null ? Number(data.vramGb) : null,
+      os: String(data.os || "Unknown OS").slice(0, 48),
+      consoleProfile: String(data.consoleProfile || "default").slice(0, 24),
+      upscaler: String(data.upscaler || "None").slice(0, 24),
+      medianFps: Math.round(medianFps * 10) / 10,
+      onePercentLow: Number.isNaN(onePercentLow) ? 0 : Math.round(onePercentLow * 10) / 10,
+      stutters: Number.isFinite(Number(data.stutters)) ? Number(data.stutters) : 0,
+      status: ["Crash", "Warning", "Healthy"].includes(data.status) ? data.status : "Healthy",
+      topFinding: data.topFinding ? String(data.topFinding).slice(0, 110) : "Community submitted log",
+      healthScore: Number.isFinite(Number(data.healthScore)) ? Number(data.healthScore) : null,
+      author,
+      avatar: issue.user?.avatar_url || "",
+      issueUrl: issue.html_url || REPO_URL,
+      createdAt: issue.created_at || null,
+      source: `@${author}`,
+      isLive: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLiveCommunityRuns() {
+  const resp = await fetch(COMMUNITY_ISSUES_API, {
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!resp.ok) {
+    throw new Error(`GitHub API returned ${resp.status}`);
+  }
+  const issues = await resp.json();
+  if (!Array.isArray(issues)) return [];
+  return issues.map(parseCommunityIssue).filter(Boolean);
 }
 
 export function compareAgainstCommunity(result, allRuns) {
@@ -244,6 +297,8 @@ export function buildCommunitySubmitUrl(entry) {
         onePercentLow: entry.onePercentLow,
         stutters: entry.stutters,
         status: entry.status,
+        topFinding: entry.topFinding || null,
+        healthScore: entry.healthScore ?? null,
       },
       null,
       2

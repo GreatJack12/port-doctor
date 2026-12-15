@@ -12,6 +12,7 @@ import {
   buildFluxerShareText,
   compareAgainstCommunity,
   estimateFps,
+  parseCommunityIssue,
 } from "../src/community.js";
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
@@ -219,6 +220,45 @@ test("compares analyzed log against community benchmarks and includes star CTA i
   const fluxerText = buildFluxerShareText(res);
   assert.match(fluxerText, /star the repo/i);
   assert.match(res.reportMarkdown, /star the repo/i);
+});
+
+test("parses live GitHub community benchmark issues and ignores non-benchmark issues/PRs", () => {
+  const valid = parseCommunityIssue({
+    number: 7,
+    html_url: "https://github.com/GreatJack12/port-doctor/issues/7",
+    created_at: "2026-12-14T10:00:00Z",
+    user: { login: "VicePlayer", avatar_url: "https://avatars.githubusercontent.com/u/1" },
+    body: [
+      "### Anonymized LarpCity Benchmark Submission",
+      "```json",
+      JSON.stringify({
+        gpu: "NVIDIA GeForce RTX 4070",
+        vramGb: 12,
+        os: "Windows 11",
+        consoleProfile: "series-s",
+        upscaler: "DLSS",
+        medianFps: 78.4,
+        onePercentLow: 55.2,
+        stutters: 1,
+        status: "Healthy",
+        topFinding: "No Known Fatal Crash Signatures Found",
+        healthScore: 100,
+      }),
+      "```",
+    ].join("\n"),
+  });
+  assert.equal(valid.id, "gh-7");
+  assert.equal(valid.gpu, "NVIDIA GeForce RTX 4070");
+  assert.equal(valid.medianFps, 78.4);
+  assert.equal(valid.source, "@VicePlayer");
+  assert.equal(valid.isLive, true);
+  assert.equal(valid.issueUrl, "https://github.com/GreatJack12/port-doctor/issues/7");
+
+  assert.equal(parseCommunityIssue({ number: 8, body: "Just a normal bug report" }), null);
+  assert.equal(
+    parseCommunityIssue({ number: 9, pull_request: {}, body: "```json\n{\"gpu\":\"RTX 4060\",\"medianFps\":60}\n```" }),
+    null
+  );
 });
 
 test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {

@@ -79,65 +79,96 @@
     <main class="container main-wrap">
       <!-- MODE 1: DIAGNOSE SINGLE LOG / ZIP -->
       <section id="diagnoseView">
-        <section id="uploadCard" class="card upload-card">
-          <div class="upload-intro">
-            <h1>Instant crash diagnosis, FPS timeline &amp; 1-click fixes</h1>
-            <p class="muted">
-              Drop <code>play.log</code>, <code>crashes.log</code>, <code>options.ini</code>, or a
-              <code>zip-logs</code> <code>.zip</code> archive. Everything stays offline on your PC.
-            </p>
+        <section id="uploadCard" class="hero-stage">
+          <div class="hero-banner" style="background-image: url('./assets/hero-banner.svg');">
+            <div class="hero-overlay">
+              <div class="hero-pill-row">
+                <span class="glow-pill">100% Local &amp; Private</span>
+                <span class="glow-pill glow-pill-violet">Zero Uploads • Open Source</span>
+              </div>
+              <h1>Fix LarpCity crashes &amp; benchmark your PC in seconds</h1>
+              <p class="hero-lead">
+                Drop <code>play.log</code>, <code>crashes.log</code>, or a <code>zip-logs</code> archive for instant crash fixes, interactive 1%-low FPS charts, custom <code>options.ini</code> files, and shareable Fluxer/Discord cards.
+              </p>
+            </div>
           </div>
 
-          <div
-            id="dropzone"
-            class="dropzone"
-            tabindex="0"
-            role="button"
-            aria-label="Drop LarpCity log files or click to browse"
-          >
-            <div class="dropzone-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
+          <div class="upload-body">
+            <div
+              id="dropzone"
+              class="dropzone"
+              tabindex="0"
+              role="button"
+              aria-label="Drop LarpCity log files or click to browse"
+            >
+              <img
+                src="./assets/gpu-diagnostic.svg"
+                alt="GPU diagnostic chip"
+                class="dropzone-art"
+                width="68"
+                height="68"
+              />
+              <div class="dropzone-title">
+                Drop your <code>play.log</code>, <code>crashes.log</code>, or <code>.zip</code> here, or <span class="link-like">click to browse</span>
+              </div>
+              <div class="dropzone-sub">
+                Works offline with ANSI-colored logs, UTF-16 logs, and <code>bin\larp.exe zip-logs</code> archives
+              </div>
+              <input
+                id="fileInput"
+                type="file"
+                multiple
+                accept=".log,.txt,.ini,.err,.env,.zip"
+                hidden
+              />
             </div>
-            <div class="dropzone-title">
-              Drop your LarpCity logs or <code>.zip</code> here, or <span class="link-like">browse files</span>
-            </div>
-            <div class="dropzone-sub">
-              Supports ANSI-colored logs, UTF-16 logs, and <code>bin\larp.exe zip-logs</code> archives
-            </div>
-            <input
-              id="fileInput"
-              type="file"
-              multiple
-              accept=".log,.txt,.ini,.err,.env,.zip"
-              hidden
-            />
-          </div>
 
-          <div class="samples-bar">
-            <span class="samples-label">Try a sample:</span>
-            <div id="sampleButtons" class="sample-buttons"></div>
-          </div>
+            <div class="samples-bar">
+              <span class="samples-label">Try a live sample:</span>
+              <div id="sampleButtons" class="sample-buttons"></div>
+            </div>
 
-          <details class="paste-box">
-            <summary>Or paste raw log text directly</summary>
-            <textarea
-              id="pasteInput"
-              rows="5"
-              placeholder="Paste lines from play.log, crashes.log, or options.ini..."
-            ></textarea>
-            <div class="paste-actions">
-              <button id="analyzePasteBtn" class="btn btn-primary btn-sm" type="button">
-                Analyze Pasted Text
+            <details class="paste-box">
+              <summary>Or paste raw log text directly</summary>
+              <textarea
+                id="pasteInput"
+                rows="5"
+                placeholder="Paste lines from play.log, crashes.log, or options.ini..."
+              ></textarea>
+              <div class="paste-actions">
+                <button id="analyzePasteBtn" class="btn btn-primary btn-sm" type="button">
+                  Analyze Pasted Text
+                </button>
+                <button id="clearBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+              </div>
+            </details>
+
+            <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
+
+            <div class="feature-strip">
+              <button class="feature-tile" type="button" id="featJumpEstimator">
+                <div class="feature-icon cyan">⚡</div>
+                <div>
+                  <div class="feature-title">PC FPS Estimator</div>
+                  <div class="feature-desc">Check expected FPS &amp; best settings for your GPU + CPU</div>
+                </div>
               </button>
-              <button id="clearBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+              <button class="feature-tile" type="button" id="featJumpCommunity">
+                <div class="feature-icon violet">🌐</div>
+                <div>
+                  <div class="feature-title">Live Community Logs</div>
+                  <div class="feature-desc">Compare your FPS &amp; crashes with real player runs</div>
+                </div>
+              </button>
+              <button class="feature-tile" type="button" id="featJumpCompare">
+                <div class="feature-icon coral">📊</div>
+                <div>
+                  <div class="feature-title">Before vs. After Diff</div>
+                  <div class="feature-desc">Measure exact FPS &amp; 1% low gains after tweaking</div>
+                </div>
+              </button>
             </div>
-          </details>
-
-          <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
+          </div>
         </section>
 
         <!-- RESULTS DASHBOARD -->
@@ -453,14 +484,22 @@
         <div class="card">
           <div class="section-header">
             <div>
-              <h2>Community Benchmark Board</h2>
+              <div class="comm-title-row">
+                <h2>Live Community Logs &amp; Benchmarks</h2>
+                <span id="communityLiveBadge" class="sev-badge info">Syncing GitHub feed...</span>
+              </div>
               <p class="muted section-sub">
-                Every <code>play.log</code> you analyze is automatically added locally on your device so you can compare against community GPUs—with zero hidden uploads.
+                Live runs submitted by players via GitHub Issues appear here automatically for everyone, merged with your own local runs.
               </p>
             </div>
-            <button id="clearLocalRunsBtn" class="btn btn-ghost btn-sm" type="button">
-              Clear My Local Runs
-            </button>
+            <div class="btn-group">
+              <button id="refreshCommunityBtn" class="btn btn-primary btn-sm" type="button">
+                ↻ Refresh Live Feed
+              </button>
+              <button id="clearLocalRunsBtn" class="btn btn-ghost btn-sm" type="button">
+                Clear My Local Runs
+              </button>
+            </div>
           </div>
 
           <div class="explorer-toolbar">
@@ -468,8 +507,14 @@
               id="communitySearchInput"
               class="search-input"
               type="search"
-              placeholder="Filter by GPU, OS, profile (e.g. 4060, Linux, series-s)..."
+              placeholder="Filter by GPU, OS, @user, profile (e.g. 4060, Linux, crash)..."
             />
+            <div class="filter-pills" id="communityFilterPills">
+              <button class="filter-pill active" type="button" data-cfilter="all">All</button>
+              <button class="filter-pill" type="button" data-cfilter="live">Live GitHub</button>
+              <button class="filter-pill" type="button" data-cfilter="local">Your Local</button>
+              <button class="filter-pill" type="button" data-cfilter="crash">Crashes</button>
+            </div>
           </div>
 
           <div class="table-wrap">
@@ -477,13 +522,11 @@
               <thead>
                 <tr>
                   <th>GPU</th>
-                  <th>OS</th>
-                  <th>Profile</th>
-                  <th>Median FPS</th>
+                  <th>FPS Performance</th>
                   <th>1% Low</th>
-                  <th>Stutters</th>
-                  <th>Status</th>
-                  <th>Source</th>
+                  <th>OS &amp; Profile</th>
+                  <th>Status / Finding</th>
+                  <th>Submitted By</th>
                 </tr>
               </thead>
               <tbody id="communityTableBody"></tbody>
