@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
 import { analyzeLogs, redactText } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 
@@ -90,4 +93,11 @@ test("returns clean healthy finding when no known error is present", () => {
   assert.equal(res.findings.length, 1);
   assert.equal(res.findings[0].id, "no-known-crash");
   assert.equal(res.findings[0].severity, "ok");
+});
+
+test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {
+  const bundlePath = path.resolve(import.meta.dirname, "..", "app.js");
+  const code = fs.readFileSync(bundlePath, "utf8");
+  assert.doesNotMatch(code, /^\s*(import|export)\s+/m);
+  assert.doesNotThrow(() => new vm.Script(code));
 });

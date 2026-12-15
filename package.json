@@ -4,6 +4,7 @@
   "description": "100% local browser log analyzer & crash doctor for LarpCity (play.log, crashes.log, zip-logs)",
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-bundle.mjs",
     "test": "node --test"
   },
   "license": "MIT",
