@@ -1,0 +1,19 @@
+{
+  "name": "larp-doctor",
+  "version": "1.0.0",
+  "description": "100% local browser log analyzer & crash doctor for LarpCity (play.log, crashes.log, zip-logs)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "keywords": [
+    "larpcity",
+    "larp",
+    "d3d12",
+    "crash-analyzer",
+    "log-analyzer",
+    "shader-cache",
+    "diagnostics"
+  ]
+}

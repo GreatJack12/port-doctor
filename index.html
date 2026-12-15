@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LarpCity Log &amp; Crash Doctor</title>
+    <meta
+      name="description"
+      content="Instant, 100% local browser diagnostics for LarpCity play.log, crashes.log, and zip-logs archives. Auto-detects GPU crashes, shader heap limits, streaming pressure, and builds redacted GitHub bug reports."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div class="container hero-inner">
+        <div>
+          <div class="badge-row">
+            <span class="pill pill-accent">100% Local &amp; Private</span>
+            <span class="pill">Zero Uploads</span>
+            <span class="pill">Open Source (MIT)</span>
+          </div>
+          <h1>LarpCity Log &amp; Crash Doctor</h1>
+          <p class="subtitle">
+            Drop your <code>play.log</code>, <code>crashes.log</code>, <code>options.ini</code>, or
+            <code>zip-logs</code> archive for instant plain-English crash diagnosis, copy-paste fixes,
+            and a privacy-redacted GitHub issue report.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a
+            class="btn btn-ghost"
+            href="https://github.com/larpcity/larp/blob/main/docs/troubleshooting-and-crashes.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Official Crash Docs ↗
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="card input-card">
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop LarpCity log files or click to browse">
+          <div class="dropzone-icon" aria-hidden="true">🩺</div>
+          <div class="dropzone-title">Drop <code>play.log</code>, <code>crashes.log</code>, or <code>zip-logs</code> <code>.zip</code> here</div>
+          <div class="dropzone-sub">or click to choose files — everything runs locally in your browser</div>
+          <input
+            id="fileInput"
+            type="file"
+            multiple
+            accept=".log,.txt,.ini,.err,.env,.zip"
+            hidden
+          />
+        </div>
+
+        <div class="samples-bar">
+          <span class="samples-label">Try a sample log:</span>
+          <div id="sampleButtons" class="sample-buttons"></div>
+        </div>
+
+        <details class="paste-box">
+          <summary>Or paste raw log text directly</summary>
+          <textarea
+            id="pasteInput"
+            rows="6"
+            placeholder="Paste lines from play.log, crashes.log, or options.ini here..."
+          ></textarea>
+          <div class="paste-actions">
+            <button id="analyzePasteBtn" class="btn btn-primary" type="button">Analyze Pasted Text</button>
+            <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+          </div>
+        </details>
+
+        <div id="statusMsg" class="status-msg" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="resultsSection" class="results hidden">
+        <div class="card summary-card">
+          <div class="section-header">
+            <h2>Session Summary</h2>
+            <span id="fileMeta" class="muted"></span>
+          </div>
+          <div id="summaryGrid" class="summary-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2>Diagnoses &amp; Recommended Fixes</h2>
+            <div id="severityCounts" class="severity-counts"></div>
+          </div>
+          <div id="findingsList" class="findings-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2>Redacted GitHub Bug Report</h2>
+            <button id="copyReportBtn" class="btn btn-primary" type="button">Copy Markdown Report</button>
+          </div>
+          <p class="muted report-note">
+            Windows &amp; Linux usernames in file paths are automatically replaced with <code>&lt;redacted&gt;</code>.
+            Ready to paste into <a href="https://github.com/larpcity/larp/issues/6615" target="_blank" rel="noopener noreferrer">larpcity/larp#6615</a>.
+          </p>
+          <pre id="reportOutput" class="code-block"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer container">
+      <p>
+        Community companion tool for <a href="https://github.com/larpcity/larp" target="_blank" rel="noopener noreferrer">larpcity/larp</a>.
+        Not affiliated with OpenAI or Rockstar. All analysis runs offline in your browser.
+      </p>
+    </footer>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
