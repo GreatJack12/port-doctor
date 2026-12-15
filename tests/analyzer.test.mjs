@@ -95,6 +95,26 @@ test("returns clean healthy finding when no known error is present", () => {
   assert.equal(res.findings[0].severity, "ok");
 });
 
+test("handles ANSI-colored real play.log (RTX 4060 vram_mb, Win11 build 26300, benign WINMM/SDL3/regions WARN)", () => {
+  const ansiLog = [
+    "\x1b[2m2026-12-10T00:40:53Z\x1b[0m \x1b[32m INFO\x1b[0m Windows 10.0 build 26300",
+    "\x1b[2m2026-12-10T00:40:53Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mlarp_gpu::host\x1b[0m\x1b[2m:\x1b[0m host device: selected high-performance adapter \x1b[3madapter\x1b[0m\x1b[2m=\x1b[0mNVIDIA GeForce RTX 4060 \x1b[3mvendor\x1b[0m\x1b[2m=\x1b[0m0x10de \x1b[3mvram_mb\x1b[0m\x1b[2m=\x1b[0m7956",
+    "mods           winmm.dll: C:\\WINDOWS\\SYSTEM32\\WINMM.dll (Windows' own, already loaded at startup)",
+    "\x1b[2m2026-12-10T00:41:00Z\x1b[0m \x1b[33m WARN\x1b[0m \x1b[2mlarp_hle::modules::gameinput\x1b[0m\x1b[2m:\x1b[0m SDL3.dll not loaded from C:\\Users\\Jack\\Desktop\\larp\\Larp\\bin\\SDL3.dll (os error 126)",
+    "\x1b[2m2026-12-10T00:41:01Z\x1b[0m \x1b[32m INFO\x1b[0m \x1b[2mlarp_gpu::pager\x1b[0m\x1b[2m:\x1b[0m streamed memory: the title's pool budget lowered from 3977 MB to 2396 MB (auto for this card's memory)",
+    "\x1b[2m2026-12-10T01:01:40Z\x1b[0m \x1b[33m WARN\x1b[0m \x1b[2mlarp_gpu::regions\x1b[0m\x1b[2m:\x1b[0m memory the GPU owns: windows of title memory already over a buffer when it was taken (mirrored as before)",
+  ].join("\n");
+
+  const res = analyzeLogs([{ name: "play.log", text: ansiLog }]);
+  assert.equal(res.meta.gpu, "NVIDIA GeForce RTX 4060");
+  assert.equal(res.meta.vramGb, 7.8);
+  assert.equal(res.meta.os, "Windows 11 (build 26300)");
+  assert.equal(res.meta.streamBudgetMb, 2396);
+  assert.equal(res.findings.length, 1);
+  assert.equal(res.findings[0].id, "no-known-crash");
+  assert.doesNotMatch(res.reportMarkdown, /\x1b\[/);
+});
+
 test("app.js bundle is valid classic JS (works over file:// without ES module CORS)", () => {
   const bundlePath = path.resolve(import.meta.dirname, "..", "app.js");
   const code = fs.readFileSync(bundlePath, "utf8");

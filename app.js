@@ -107,9 +107,14 @@ async function extractTextFilesFromZip(arrayBuffer) {
 // 100% pure JS, runs in browser or Node.js with zero external dependencies.
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2, ok: 3 };
+function stripAnsi(text) {
+  if (!text) return "";
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+}
 function redactText(text) {
   if (!text) return "";
-  return text
+  return stripAnsi(text)
     // Windows user profile paths: C:\Users\Someone\... or C:/Users/Someone/...
     .replace(/([A-Za-z]:[\\/]+Users[\\/]+)([^\\/\r\n"']+)/gi, "$1<redacted>")
     // Linux/Proton home paths: /home/someone/...
@@ -157,36 +162,46 @@ function extractMetadata(combinedText) {
   // Build version
   const buildMatch =
     combinedText.match(/larp(?:\s+build)?\s+(v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)/i) ||
-    combinedText.match(/LarpCity\s+(v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)/i);
+    combinedText.match(/LarpCity\s+(v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)/i) ||
+    combinedText.match(/\b(?:build|version)\s*[:=]\s*"?(v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.+]+)?)"?/i);
   if (buildMatch) meta.build = buildMatch[1];
 
-  // GPU
-  const gpuMatch =
-    combinedText.match(/(?:adapter|GPU|device)\s*[:=]\s*([^\r\n,;(]*(?:NVIDIA|GeForce|RTX|GTX|Radeon|RX\s*\d+|Arc\s*A?\d+)[^\r\n,;(]*)/i) ||
-    combinedText.match(/((?:NVIDIA\s+GeForce\s+)?(?:RTX|GTX)\s+\d{3,4}(?:\s*(?:Ti|SUPER))?|AMD\s+Radeon\s+RX\s+\d{3,4}(?:\s*(?:XT|XTX|GRE))?|Intel\s+Arc\s+[A-Z]\d{3})/i);
-  if (gpuMatch) {
-    meta.gpu = gpuMatch[1].trim();
+  // GPU (prefer structured adapter=... before vendor= / vram_mb= / newline)
+  const kvGpuMatch = combinedText.match(
+    /\badapter\s*[:=]\s*"?([^"\r\n,;(]+?)"?(?=\s+(?:vendor|device|vram_mb|driver|luid|subsys)\s*=|[\r\n,;(]|$)/i
+  );
+  const genericGpuMatch =
+    combinedText.match(
+      /((?:NVIDIA\s+GeForce\s+)?(?:RTX|GTX)\s+\d{3,4}(?:\s*(?:Ti|SUPER))?|AMD\s+Radeon\s+RX\s+\d{3,4}(?:\s*(?:XT|XTX|GRE))?|Intel\s+Arc\s+[A-Z]\d{3})/i
+    );
+  if (kvGpuMatch && /(?:NVIDIA|GeForce|RTX|GTX|Radeon|AMD|RX\s*\d+|Arc\s*[A-Z]?\d+|Intel)/i.test(kvGpuMatch[1])) {
+    meta.gpu = kvGpuMatch[1].trim();
+  } else if (genericGpuMatch) {
+    meta.gpu = genericGpuMatch[1].trim();
   }
 
-  if (/nvidia|geforce|\brtx\b|\bgtx\b|nv-profile/i.test(combinedText)) {
+  if (/nvidia|geforce|\brtx\b|\bgtx\b|nv-profile|vendor=0x10de/i.test(combinedText)) {
     meta.isNvidia = true;
   }
-  if (/radeon|amdxc64|\brx\s*[5679]\d{2,3}\b|radv/i.test(combinedText)) {
+  if (/radeon|amdxc64|\brx\s*[5679]\d{2,3}\b|radv|vendor=0x1002/i.test(combinedText)) {
     meta.isAmd = true;
   }
 
-  // VRAM
+  // VRAM (supports vram_mb=7956 as well as "8 GB")
+  const vramMbKv = combinedText.match(/\bvram_mb\s*=\s*(\d+)/i);
   const vramMatch =
     combinedText.match(/(?:vram|dedicated(?:\s+video)?\s+memory)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(GB|GiB|MB|MiB)/i) ||
     combinedText.match(/(?:RTX|GTX|RX)\s+\d{3,4}(?:\s*(?:Ti|SUPER|XT|XTX))?[^\r\n]{0,20}?(\d{1,2})\s*(GB|GiB)/i);
-  if (vramMatch) {
+  if (vramMbKv) {
+    meta.vramGb = Math.round((parseInt(vramMbKv[1], 10) / 1024) * 10) / 10;
+  } else if (vramMatch) {
     const val = parseFloat(vramMatch[1]);
     const unit = vramMatch[2].toLowerCase();
     meta.vramGb = unit.startsWith("g") ? val : Math.round((val / 1024) * 10) / 10;
   }
 
   // Driver
-  const driverMatch = combinedText.match(/driver(?:\s+version)?\s*[:=]\s*([0-9][0-9.\s()-]{2,28})/i);
+  const driverMatch = combinedText.match(/\bdriver(?:\s+version)?\s*[:=]\s*"?([0-9][0-9.\s()-]{2,28})"?/i);
   if (driverMatch) meta.driver = driverMatch[1].trim();
 
   // OS / Linux Proton
@@ -195,8 +210,14 @@ function extractMetadata(combinedText) {
     const protonMatch = combinedText.match(/((?:GE-)?Proton[\s-]*[A-Za-z0-9.-]+)/i);
     meta.os = protonMatch ? `Linux (${protonMatch[1]})` : "Linux / Proton";
   } else {
-    const winMatch = combinedText.match(/(Windows\s+\d+[^\r\n|,]{0,24})/i);
-    if (winMatch) meta.os = winMatch[1].trim();
+    const winBuildMatch = combinedText.match(/Windows\s+10\.0\s+build\s+(\d+)/i);
+    if (winBuildMatch) {
+      const buildNum = parseInt(winBuildMatch[1], 10);
+      meta.os = buildNum >= 22000 ? `Windows 11 (build ${buildNum})` : `Windows 10 (build ${buildNum})`;
+    } else {
+      const winMatch = combinedText.match(/(Windows\s+\d+[^\r\n|,]{0,24})/i);
+      if (winMatch) meta.os = winMatch[1].trim();
+    }
   }
 
   // Console profile
@@ -265,7 +286,7 @@ function analyzeLogs(files) {
     ? files.filter((f) => f && typeof f.text === "string" && f.text.trim().length > 0)
     : [];
 
-  const combinedText = normalizedFiles.map((f) => f.text).join("\n");
+  const combinedText = stripAnsi(normalizedFiles.map((f) => f.text).join("\n"));
   const lines = combinedText.split(/\r?\n/);
   const meta = extractMetadata(combinedText);
   const findings = [];
@@ -491,7 +512,7 @@ function analyzeLogs(files) {
   }
 
   // 10. Streaming budget starvation / regions unowned memory / low stream_budget
-  const streamStarveRegex = /refused\s+[0-9.]+\s+for\s+the\s+budget|given\s+up\s+to\s+the\s+system|larp_gpu::regions.*memory\s+the\s+GPU\s+owns/i;
+  const streamStarveRegex = /refused\s+[0-9.]+\s+for\s+the\s+budget|given\s+up\s+to\s+the\s+system|ERROR\s+larp_gpu::regions.*memory\s+the\s+GPU\s+owns/i;
   if (streamStarveRegex.test(combinedText) || (meta.streamBudgetMb !== null && meta.streamBudgetMb < 2000 && (meta.vramGb === null || meta.vramGb >= 8))) {
     const budgetNote = meta.streamBudgetMb
       ? `Your log shows \`stream_budget = ${meta.streamBudgetMb} MB\`.`
@@ -507,7 +528,7 @@ function analyzeLogs(files) {
         "Avoid stacking an aggressive `stream_budget` cap on top of lowered `texture_detail` unless you are actively hitting VRAM OOM.",
       ],
       command: `stream_budget = 2500`,
-      evidence: findMatchingLines(lines, /refused\s+[0-9.]+\s+for\s+the\s+budget|given\s+up\s+to\s+the\s+system|larp_gpu::regions|pool\s+budget\s+lowered/i),
+      evidence: findMatchingLines(lines, /refused\s+[0-9.]+\s+for\s+the\s+budget|given\s+up\s+to\s+the\s+system|ERROR\s+larp_gpu::regions|pool\s+budget\s+lowered/i),
     });
   }
 
@@ -534,20 +555,31 @@ function analyzeLogs(files) {
     });
   }
 
-  // 12. Mod / ASI error 126 or winmm.dll proxy
-  const modConflictRegex = /error\s*126|winmm\.dll|external\s+plugin\.dll/i;
-  if (modConflictRegex.test(combinedText)) {
+  // 12. Mod / ASI error 126 or third-party winmm.dll proxy (ignore Windows' own SYSTEM32\WINMM.dll and optional SDL3.dll)
+  const modConflictLines = lines
+    .map((line, idx) => ({ line, idx }))
+    .filter(({ line }) => {
+      if (/SDL3\.dll/i.test(line)) return false;
+      if (/winmm\.dll/i.test(line)) {
+        if (/Windows' own|SYSTEM32[\\/]WINMM\.dll/i.test(line)) return false;
+        return true;
+      }
+      if (/external\s+plugin\.dll/i.test(line)) return true;
+      if (/error\s*126/i.test(line) && /\.asi|mods|plugin/i.test(line)) return true;
+      return false;
+    });
+  if (modConflictLines.length > 0) {
     addFinding({
       id: "mod-dll-conflict",
       severity: "warning",
       title: "Mod / External DLL Conflict (Error 126 or Proxy DLL)",
       summary:
-        "Detected a mod loader / external DLL conflict (`error 126` or `winmm.dll` proxy). Even Safe Mode cannot block a `winmm.dll` placed next to `larp.exe`.",
+        "Detected a mod loader / external DLL conflict (`error 126` on a mod/plugin or a non-system `winmm.dll` proxy). Even Safe Mode cannot block a `winmm.dll` placed next to `larp.exe`.",
       fixes: [
         "Update to v1.2.6+ (which fixes `.asi` double-loading next to `external plugin.dll`).",
         "Remove any third-party `winmm.dll` proxy beside `larp.exe` and re-test with `--safe` (`LARP_NO_MODS=1`).",
       ],
-      evidence: findMatchingLines(lines, modConflictRegex),
+      evidence: modConflictLines.slice(0, 4).map(({ line, idx }) => `L${idx + 1}: ${line.trim()}`),
     });
   }
 
