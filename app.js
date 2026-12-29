@@ -538,7 +538,7 @@ function analyzeLogs(files) {
         "Avoid stacking an aggressive `stream_budget` cap on top of lowered `texture_detail` unless you are actively hitting VRAM OOM.",
       ],
       command: `stream_budget = 2500`,
-      evidence: findMatchingLines(lines, /refused\s+[0-9.]+\s+for\s+the\s+budget|given\s+up\s+to\s+the\s+system|ERROR\s+larp_gpu::regions|pool\s+budget\s+lowered/i),
+      evidence: findMatchingLines(lines, new RegExp(`${streamStarveRegex.source}|pool\\s+budget\\s+lowered`, "i")),
     });
   }
 

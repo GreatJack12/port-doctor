@@ -314,3 +314,18 @@ test("app.js bundle is valid classic JS (works over file:// without ES module CO
   assert.doesNotMatch(code, /^\s*(import|export)\s+/m);
   assert.doesNotThrow(() => new vm.Script(code));
 });
+
+test("title-memory errors survive earlier unrelated regions messages in report evidence", () => {
+  const unrelated = "ERROR larp_gpu::regions: unrelated diagnostic";
+  const error = "ERROR larp_gpu::regions: memory the GPU owns: a window of title memory outside buffers is made partly over a buffer the GPU owns";
+  const text = [...Array(4).fill(unrelated), error + " C:\\Users\\SamplePlayer\\log.txt"].join("\n");
+  const result = analyzeLogs([{ name: "play.log", text }]);
+  const finding = result.findings.find((item) => item.id === "streaming-budget-pressure");
+  assert.equal(finding.severity, "warning");
+  assert.ok(finding.evidence.some((line) => line.includes(error)));
+  assert.ok(result.reportMarkdown.includes(error));
+  assert.doesNotMatch(result.reportMarkdown, /SamplePlayer/);
+
+  const clean = analyzeLogs([{ name: "play.log", text: "INFO larp_gpu::regions: region ready" }]);
+  assert.ok(!clean.findings.some((item) => item.id === "streaming-budget-pressure"));
+});
