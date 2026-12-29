@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { analyzeLogs, compareAnalyses, redactText } from "../src/analyzer.js";
+import { analyzeLogs, compareAnalyses, redactText, stripAnsi } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 import {
   PORTWATCH_BUILDS,
@@ -32,6 +32,16 @@ test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
   assert.match(redacted, /C:\\Users\\<redacted>\\Desktop/);
   assert.match(redacted, /\/home\/<redacted>\/Games/);
   assert.match(redacted, /drive_c\/users\/<redacted>\/AppData/);
+});
+
+test("redacts quoted, forward-slash, and spaced profile paths after stripping ANSI", () => {
+  const input = "\u001b[31m\"C:/Users/Alice Smith/Larp/logs\" /Users/alice/Mac /home/alice/game drive_c/users/steamuser/save\u001b[0m";
+  assert.equal(
+    redactText(input),
+    '"C:/Users/<redacted>/Larp/logs" /Users/<redacted>/Mac /home/<redacted>/game drive_c/users/<redacted>/save',
+  );
+  assert.equal(stripAnsi(null), "");
+  assert.equal(redactText(null), "");
 });
 
 test("detects NVIDIA 0x887A0005 device removed, 512 MiB heap, 4K swap chain mismatch, and warm cache", () => {
