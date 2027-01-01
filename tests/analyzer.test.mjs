@@ -61,6 +61,16 @@ test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
   assert.match(redacted, /drive_c\/users\/<redacted>\/AppData/);
 });
 
+test("redacts quoted, forward-slash, and spaced profile paths after stripping ANSI", () => {
+  const input = "\u001b[31m\"C:/Users/Alice Smith/Larp/logs\" /Users/alice/Mac /home/alice/game drive_c/users/steamuser/save\u001b[0m";
+  assert.equal(
+    redactText(input),
+    '"C:/Users/<redacted>/Larp/logs" /Users/<redacted>/Mac /home/<redacted>/game drive_c/users/<redacted>/save',
+  );
+  assert.equal(stripAnsi(null), "");
+  assert.equal(redactText(null), "");
+});
+
 test("detects NVIDIA 0x887A0005 device removed, 512 MiB heap, 4K swap chain mismatch, and warm cache", () => {
   const res = analyzeLogs([{ name: "play.log", text: SAMPLE_LOGS.nvidiaHeap.text }]);
   const ids = res.findings.map((f) => f.id);
