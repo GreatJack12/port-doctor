@@ -12,14 +12,10 @@ export function stripAnsi(text) {
 export function redactText(text) {
   if (!text) return "";
   return stripAnsi(text)
-    // Windows user profile paths: C:\Users\Someone\... or C:/Users/Someone/...
-    .replace(/([A-Za-z]:[\\/]+Users[\\/]+)([^\\/\r\n"']+)/gi, "$1<redacted>")
-    // Linux/Proton home paths: /home/someone/...
-    .replace(/(\/home\/)([^/\r\n"']+)/gi, "$1<redacted>")
-    // macOS/Wine users paths: /Users/someone/...
-    .replace(/(\/Users\/)([^/\r\n"']+)/g, "$1<redacted>")
-    // Steam/Proton drive_c users: drive_c/users/someone/...
-    .replace(/(drive_c[\\/]+users[\\/]+)([^\\/\r\n"']+)/gi, "$1<redacted>");
+    // Keep apostrophes inside names like O'Connor, but leave closing quotes intact.
+    .replace(/((?:[A-Za-z]:|drive_c)[\\/]+users[\\/]+)(?:[^\\/\r\n"']|'(?=[^\s\\/"']))+/gi, "$1<redacted>")
+    .replace(/(\/home\/)(?:[^/\r\n"']|'(?=[^\s/"']))+/gi, "$1<redacted>")
+    .replace(/(\/Users\/)(?:[^/\r\n"']|'(?=[^\s/"']))+/g, "$1<redacted>");
 }
 
 function findMatchingLines(lines, regex, maxLines = 4) {

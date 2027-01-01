@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { analyzeLogs, compareAnalyses, redactText } from "../src/analyzer.js";
+import { analyzeLogs, compareAnalyses, redactText, stripAnsi } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 import {
   PORTWATCH_BUILDS,
@@ -17,6 +17,33 @@ import {
   parseCommunityIssue,
   summarizeBuilds,
 } from "../src/community.js";
+
+test("redacts the full profile name and preserves quotes and path separators", () => {
+  for (const [input, expected] of [
+    ['"C:\\Users\\Alice Smith\\play.log"', '"C:\\Users\\<redacted>\\play.log"'],
+    ["C:/Users/Alice/play.log", "C:/Users/<redacted>/play.log"],
+    ["/home/alice/play.log", "/home/<redacted>/play.log"],
+    ["'/Users/alice' loaded", "'/Users/<redacted>' loaded"],
+    ["drive_c/users/steamuser/play.log", "drive_c/users/<redacted>/play.log"],
+    ["C:\\Users\\O'Connor\\play.log", "C:\\Users\\<redacted>\\play.log"],
+    ["/Users/O'Connor/play.log", "/Users/<redacted>/play.log"],
+  ]) {
+    assert.equal(redactText(input), expected);
+  }
+});
+
+test("strips ANSI colors before matching profile paths", () => {
+  const line = "INFO C:/\x1b[1;32mUsers\x1b[0m/Alice Smith/play.log";
+  assert.equal(stripAnsi(line), "INFO C:/Users/Alice Smith/play.log");
+  assert.equal(redactText(line), "INFO C:/Users/<redacted>/play.log");
+});
+
+test("empty and null log input produce empty strings", () => {
+  for (const input of ["", null]) {
+    assert.equal(stripAnsi(input), "");
+    assert.equal(redactText(input), "");
+  }
+});
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
   const input = [
