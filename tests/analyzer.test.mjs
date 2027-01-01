@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { analyzeLogs, compareAnalyses, redactText, stripAnsi } from "../src/analyzer.js";
+import { analyzeLogs, buildJsonReport, compareAnalyses, redactText, stripAnsi } from "../src/analyzer.js";
 import { SAMPLE_LOGS } from "../src/samples.js";
 import {
   PORTWATCH_BUILDS,
@@ -43,6 +43,27 @@ test("empty and null log input produce empty strings", () => {
     assert.equal(stripAnsi(input), "");
     assert.equal(redactText(input), "");
   }
+});
+
+test("JSON reports redact metadata and nested evidence without including raw logs", () => {
+  const input = {
+    meta: { build: "C:\\Users\\Alice Smith\\game" },
+    fpsStats: { avg: 60, onePercentLow: 32.5 },
+    findings: [{ evidence: ["/home/bob/play.log", "/Users/carol/crash.log"] }],
+    cleanLog: "private",
+    fileNames: ["private.log"],
+  };
+  assert.deepEqual(JSON.parse(buildJsonReport(input)), {
+    meta: { build: "C:\\Users\\<redacted>\\game" },
+    fpsStats: input.fpsStats,
+    findings: [{ evidence: ["/home/<redacted>/play.log", "/Users/<redacted>/crash.log"] }],
+  });
+  assert.equal(input.findings[0].evidence[0], "/home/bob/play.log");
+});
+
+test("JSON reports preserve missing FPS data", () => {
+  const result = analyzeLogs([{ name: "play.log", text: "Starting" }]);
+  assert.equal(JSON.parse(buildJsonReport(result)).fpsStats, null);
 });
 
 test("redacts Windows, Linux, macOS, and Proton user profile paths", () => {
@@ -162,6 +183,28 @@ test("handles ANSI-colored real play.log (RTX 4060 vram_mb, Win11 build 26300, b
   assert.equal(res.findings.length, 1);
   assert.equal(res.findings[0].id, "no-known-crash");
   assert.doesNotMatch(res.reportMarkdown, /\x1b\[/);
+});
+
+test("steady slow frames and isolated samples are not stutter spikes", () => {
+  for (const text of ["10 fps", "10 fps\n10 fps\n10 fps", "60 fps\n60 fps\n20 fps"]) {
+    const result = analyzeLogs([{ name: "play.log", text }]);
+    assert.equal(result.fpsStats.stutterCount, 0);
+  }
+  assert.equal(analyzeLogs([{ name: "play.log", text: "startup" }]).fpsStats, null);
+});
+
+test("spikes must exceed both 50 ms and 2.5 times the median frame time", () => {
+  const text = [20, 20, 28, 28, 70, 91].map((ms) => `30 fps ${ms} ms`).join("\n");
+  const { fpsStats } = analyzeLogs([{ name: "play.log", text }]);
+  assert.equal(fpsStats.stutterCount, 1);
+  assert.equal(fpsStats.worstFrameMs, 91);
+});
+
+test("includes frame-time stalls late in the log", () => {
+  const text = "60 fps\n".repeat(500) + "5 fps";
+  const { fpsStats } = analyzeLogs([{ name: "play.log", text }]);
+  assert.equal(fpsStats.stutterCount, 1);
+  assert.equal(fpsStats.worstFrameMs, 200);
 });
 
 test("computes 1% lows, stutter spikes, draw stats, and parses >200 FPS samples", () => {
